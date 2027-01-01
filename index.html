@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<title>5, 6, 7, 8</title>
+<meta name="claude:search" content="A Hebrew hip-hop dance teacher for phones. A 3D dancer, moved by recordings of professional dancers, teaches full 64-count routines one eight-count at a time, slow to full speed, then to a real song. Bright yellow street-poster look. Also known as a dance trainer or choreography app.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffc629"><meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc629'/%3E%3Ctext x='16' y='25' font-size='26' font-weight='900' font-family='Arial' text-anchor='middle' fill='%23161413'%3E8%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="5, 6, 7, 8">
+<style>
+@font-face{font-family:Karantina;font-weight:700;font-display:swap;src:url(fonts/karantina-hebrew-700-normal.woff2);unicode-range:U+590-5FF,U+200C-2010,U+20AA,U+FB1D-FB4F}
+@font-face{font-family:Karantina;font-weight:700;font-display:swap;src:url(fonts/karantina-latin-700-normal.woff2);unicode-range:U+0-FF,U+2018-201D,U+2026}
+@font-face{font-family:Rubik;font-weight:400;font-display:swap;src:url(fonts/rubik-hebrew-400-normal.woff2);unicode-range:U+590-5FF,U+200C-2010,U+20AA,U+FB1D-FB4F}
+@font-face{font-family:Rubik;font-weight:600;font-display:swap;src:url(fonts/rubik-hebrew-600-normal.woff2);unicode-range:U+590-5FF,U+200C-2010,U+20AA,U+FB1D-FB4F}
+@font-face{font-family:Rubik;font-weight:400;font-display:swap;src:url(fonts/rubik-latin-400-normal.woff2);unicode-range:U+0-FF,U+2018-201D,U+2026}
+@font-face{font-family:Rubik;font-weight:600;font-display:swap;src:url(fonts/rubik-latin-600-normal.woff2);unicode-range:U+0-FF,U+2018-201D,U+2026}
+:root{--sun:#ffc629;--ink:#161413;--pink:#ff3d8b;--cyan:#00b8c9;--paper:#fffdf6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sun);color:var(--ink);font:16px/1.45 Rubik,Arial,sans-serif;color-scheme:light;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,.big,.num{font-family:Karantina,Rubik,Arial,sans-serif;font-weight:700;line-height:.95;margin:0}
+canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+/* home */
+#home{max-width:1240px;margin:auto;padding-bottom:104px}
+.hero{position:relative;height:min(50vh,460px);height:min(50svh,460px)}
+.hero h1{position:absolute;top:14px;right:18px;font-size:84px;line-height:.8;direction:ltr;z-index:1;pointer-events:none}
+.hero .cap{position:absolute;bottom:10px;inset-inline-start:18px;max-width:46%;pointer-events:none}
+.hero .cap b{display:block;font:700 44px/.9 Karantina,Rubik,Arial}
+.looks{position:absolute;bottom:8px;inset-inline-end:10px;display:flex;flex-direction:column}
+.looks button{width:44px;height:44px;display:grid;place-items:center}
+.looks i{width:28px;height:28px;border-radius:50%;border:3px solid var(--paper)}
+.looks [aria-pressed=true] i{border-color:var(--ink)}
+.band{background:var(--paper);padding:18px 0 6px}
+.band h2{font-size:34px;padding:0 18px 10px}
+.row{display:flex;gap:10px;overflow-x:auto;padding:0 18px 16px;scroll-snap-type:x mandatory;scroll-padding:18px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.card{flex:none;scroll-snap-align:start;width:148px;height:132px;background:var(--sun);border-radius:14px;padding:12px;text-align:start;display:flex;flex-direction:column;justify-content:space-between}
+.card b{font:700 34px/.9 Karantina,Rubik,Arial}
+.card span{font-size:14px;line-height:1.25}
+.card[aria-pressed=true]{background:var(--ink);color:#fff}
+.card.mix{background:var(--pink);color:var(--ink)}.card.mix[aria-pressed=true]{background:var(--ink);color:#fff}
+.en{display:flex;gap:3px}.en i{width:16px;height:6px;border-radius:3px;background:currentColor;opacity:.22}.en i.on{opacity:1}
+.songs{display:grid;gap:8px;padding:0 18px 18px}
+.song{display:flex;align-items:center;gap:10px;border-radius:14px;background:#f2ecd9;padding-inline:14px 4px;min-height:56px}
+.song>button:first-child{flex:1;text-align:start;min-height:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.song small{display:block;font-size:13px;opacity:.75}
+.song.on{background:var(--ink);color:#fff}
+.song .x{width:44px;text-align:center}
+.addrow{display:flex;flex-wrap:wrap;gap:8px}
+.addrow button{flex:1 1 150px;border:2px solid var(--ink);border-radius:14px;min-height:52px;font-weight:600;padding:0 12px}
+.credit{padding:0 18px 18px;margin:0;font-size:13px;background:var(--paper);max-width:none}
+.cta{position:fixed;inset-inline:0;bottom:0;padding:10px 14px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;background:var(--paper);z-index:3;justify-content:center}
+.cta button{flex:1;max-width:420px}
+.pri{background:var(--ink);color:#fff;border-radius:16px;min-height:58px;font-weight:600;font-size:18px;padding:0 16px}
+.sec{background:var(--sun);border-radius:16px;min-height:58px;font-weight:600;font-size:18px;padding:0 16px}
+/* studio */
+#studio{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--sun);transition:background .6s}
+#studio.show{background:#1a1030;color:#fff}
+.top{display:flex;align-items:center;padding:2px 6px;gap:4px}
+.top .ttl{flex:1;text-align:center;font:700 30px/1 Karantina,Rubik,Arial;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top button{padding:0 12px;font-weight:600}
+#video{background:#000;width:100%;height:clamp(200px,30svh,420px);flex:none;position:relative}
+#video iframe{width:100%;height:100%;border:0;display:block}
+#stage{flex:1;min-height:150px;position:relative}
+.num{position:absolute;top:0;inset-inline-start:16px;font-size:128px;pointer-events:none;line-height:.9}
+.num.pop{animation:pop .22s}@keyframes pop{from{transform:scale(1.25)}}
+.msg{position:absolute;bottom:8px;inset-inline:12px;text-align:center;font-weight:600;pointer-events:none}
+.msg span{background:var(--ink);color:#fff;border-radius:10px;padding:6px 12px;display:inline-block}
+.cues{position:absolute;top:10px;inset-inline-end:12px;display:grid;gap:5px;justify-items:end;pointer-events:none;font-size:15px;max-width:44%}
+.cues span{background:var(--paper);color:var(--ink);border-radius:9px;padding:3px 9px;font-weight:600}
+.cues span.on{background:var(--ink);color:#fff}
+.panel{background:var(--paper);color:var(--ink);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.bar div{height:50px;border-radius:10px;background:#f2ecd9;position:relative;text-align:center;font:700 24px/26px Karantina,Rubik,Arial}
+.bar div.on{background:var(--sun)}
+.bar p{margin:0;display:flex;justify-content:center;gap:2px}
+.bar p i{font:600 12px/17px Rubik,Arial;width:17px;height:17px;border-radius:50%;color:var(--ink);background:var(--pink)}
+.bar p i.R{background:var(--cyan)}
+.eights,.steps{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.eights button{border-radius:10px;background:#f2ecd9;font-weight:600;line-height:1.05;font-size:15px}
+.eights button.star{background:var(--sun)}
+.eights button[aria-pressed=true],.steps button[aria-pressed=true]{background:var(--ink);color:#fff}
+.steps button{border-radius:10px;background:#f2ecd9;font-size:15px;font-weight:600}
+.steps button:disabled{opacity:.4}
+.ctl{display:flex;gap:8px;align-items:stretch}
+.ctl button{border-radius:14px;min-height:54px;font-weight:600}
+#play{width:64px;background:var(--pink);display:grid;place-items:center}#play svg{width:26px;height:26px}
+#view{padding:0 14px;background:#f2ecd9}#next{flex:1;background:var(--ink);color:#fff}
+.show .panel{background:none;color:#fff}.show .eights,.show .steps,.show .bar,.show .cues,.show #next,.playsong .eights,.playsong .steps{display:none}
+.show .ctl{justify-content:center}
+/* beat finder */
+.find #stage{min-height:110px}.find .num{font-size:84px}#fText{min-height:3em;line-height:1.4}
+#tap{width:100%;min-height:112px;border-radius:20px;background:var(--pink);font:700 46px/1 Karantina,Rubik,Arial}
+#tap small{display:block;font:600 16px/1.4 Rubik,Arial}#tap:active{background:var(--ink);color:#fff}
+.two{display:flex;gap:8px}.two button{flex:1}
+dialog{border:0;border-radius:20px;background:var(--paper);color:var(--ink);padding:20px;width:min(92vw,460px);max-height:90vh}
+dialog::backdrop{background:#161413b0}
+dialog h2{font-size:38px;margin-bottom:8px}dialog p{margin:0 0 12px}
+dialog ol{margin:0 0 14px;padding-inline-start:22px}
+dialog input{width:100%;min-height:52px;border:2px solid var(--ink);border-radius:12px;padding:0 12px;font-size:16px;margin-bottom:10px;background:#fff}
+.adj{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.adj button{background:#f2ecd9;border-radius:12px;min-height:52px;font-weight:600;padding:4px 8px;line-height:1.2}
+.err{color:#b3003c;font-weight:600}
+@media(min-width:900px){.hero{height:min(58vh,560px)}.hero h1{font-size:140px}.row{flex-wrap:wrap}.songs{grid-template-columns:1fr 1fr}
+#studio{display:grid;grid-template:auto auto 1fr auto/1fr 420px;grid-template-areas:"t t" "s v" "s ." "s p"}.top{grid-area:t}#stage{grid-area:s}#video{grid-area:v;height:236px}.panel{grid-area:p;border-radius:20px 0 0 0}}
+@media(prefers-reduced-motion:reduce){.num.pop{animation:none}}
+</style></head><body>
+<main id="home">
+ <div class="hero" id="hero"><h1>5,6<br>7,8</h1><div class="cap"><b id="hName"></b><span id="hStyle"></span></div><div class="looks" id="looks" role="group" aria-label="בגדים"></div></div>
+ <section class="band"><h2>איזה ריקוד?</h2><div class="row" id="dances"></div><h2>איזה שיר?</h2><div class="songs"><div id="songs" style="display:grid;gap:8px"></div><div class="addrow"><button id="addYt">שיר מיוטיוב</button><button id="addFile">קובץ מהטלפון</button></div></div></section>
+ <p class="credit">מפנים מקום בחדר ומתחממים לפני שמתחילים. התנועות הוקלטו מרקדנים מקצועיים: <a href="https://google.github.io/aistplusplus_dataset/">AIST++</a>, Google LLC, ברישיון <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, בעיבוד לדמות הזאת.</p>
+ <div class="cta"><button class="pri" id="goLearn">ללמוד</button><button class="sec" id="goShow">להופיע</button></div>
+</main>
+<section id="studio" hidden>
+ <div class="top"><button id="back">חזרה</button><div class="ttl" id="ttl"></div><button id="tune">קצב</button></div>
+ <div id="video" hidden></div>
+ <div id="stage"><div class="num" id="num" aria-hidden="true"></div><div class="cues" id="cues"></div><div class="msg" id="msg" role="status"></div></div>
+ <div class="panel" id="lesson"><div class="bar" id="bar"></div><div class="eights" id="eights" role="group" aria-label="שמיניות"></div><div class="steps" id="steps" role="group" aria-label="שלבים"></div>
+  <div class="ctl"><button id="play" aria-label="נגן"></button><button id="view"></button><button id="next"></button></div></div>
+ <div class="panel" id="finder" hidden><div id="fText"></div><button id="tap">להקיש כאן<small id="tapN"></small></button><div class="two"><button class="sec" id="tapReset">מהתחלה</button><button class="pri" id="tapSave">שומרים</button></div></div>
+</section>
+<dialog id="dYt"><h2>שיר מיוטיוב</h2><div id="ytNo" hidden><p>כאן, בתוך Claude, אי אפשר לנגן יוטיוב. זה יעבוד רק כשהאפליקציה תהיה באתר משלה. בינתיים אפשר לבחור קובץ מוזיקה או את הביט של האפליקציה.</p></div>
+ <div id="ytYes"><ol><li>פותחים את השיר ביוטיוב</li><li>לוחצים על שיתוף ואז על העתקת קישור</li><li>מדביקים כאן</li></ol><input id="ytLink" inputmode="url" autocomplete="off" aria-label="קישור ליוטיוב" placeholder="https://youtu.be/..." dir="ltr"><p class="err" id="ytErr" role="alert"></p></div>
+ <div class="two"><button class="sec" data-close>סגירה</button><button class="pri" id="ytOk">ממשיכים</button></div></dialog>
+<dialog id="dTune"><h2>מכוונים את הקצב</h2><p id="tuneNow"></p><div class="adj"><button data-t="late">הדמות מקדימה<br>להאט טיפה</button><button data-t="early">הדמות מאחרת<br>להקדים טיפה</button><button data-t="one-">להזיז את ה־1<br>פעימה אחורה</button><button data-t="one+">להזיז את ה־1<br>פעימה קדימה</button><button data-t="half">לרקוד פי 2 לאט</button><button data-t="dbl">לרקוד פי 2 מהר</button></div><div class="two"><button class="sec" id="retap">להקיש מחדש</button><button class="pri" data-close>סיימתי</button></div></dialog>
+<dialog id="dDone"><h2 id="doneH"></h2><p id="doneP"></p><div class="two"><button class="sec" id="doneA">חזרה</button><button class="pri" id="doneB"></button></div></dialog>
+<input type="file" id="file" accept="audio/*,video/mp4" hidden>
+<script type="module" src="./app.js"></script>
+</body></html>

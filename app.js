@@ -1,0 +1,176 @@
+import * as THREE from './three.module.min.js';
+import {Dancer,LOOKS,LEFT,RIGHT,loadDance,poseAt} from './dancer.js';
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const IN_CLAUDE=!!window.claude||/claude/.test(location.hostname);
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// e = how much the body moves, measured from the recording
+const DANCES=[['mh04','סערה','היפ-הופ',5],['mh11','אספלט','היפ-הופ',3],['mh18','בום','היפ-הופ',5],['lh05','שדרה','היפ-הופ L.A.',3],['lh12','שקיעה','היפ-הופ L.A.',3],['lh19','גלישה','היפ-הופ L.A.',3],['kr10','געש','קראמפ',4],['kr03','רעם','קראמפ',4],['lo03','פאנקי','לוקינג',3],['lo10','נעילה','לוקינג',3],['lo17','קפיץ','לוקינג',4],['po02','רובוט','פופינג',1],['po09','גל','פופינג',1],['po16','מגנט','פופינג',2],['ho06','דופק','האוס',4],['ho20','טורבו','האוס',5]].map(([id,n,s,e])=>({id,n,s,e}));
+const BEAT={id:'beat',type:'beat',title:'הביט של האפליקציה'};
+const STEPS=['לאט','מהר יותר','בקצב','מחברים'],RATE=[.5,.75,1,1];
+const CUE={turn:'סיבוב',half:'חצי סיבוב',jump:'קפיצה',low:'יורדים למטה',up:'ידיים למעלה',kickL:'רגל שמאל למעלה',kickR:'רגל ימין למעלה'};
+// ---- what is remembered on this phone
+const db=(()=>{let d={};try{d=JSON.parse(localStorage.getItem('h5678')||'{}')}catch{}return Object.assign({songs:[],stars:{},look:0,back:true,dance:'mh04',song:'beat',mix:{}},d)})();
+const save=()=>{try{localStorage.setItem('h5678',JSON.stringify({...db,songs:db.songs.filter(s=>s.type==='yt')}))}catch{}};
+db.songs=db.songs.filter(s=>s.type==='yt');
+const song=()=>db.song==='beat'?BEAT:db.songs.find(s=>s.id===db.song)||BEAT;
+// ---- a dance is 8 parts of 8 counts. "mix" builds a new one for every song
+const rnd=seed=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^(h>>>15),2246822507);h=Math.imul(h^(h>>>13),3266489909);return((h^=h>>>16)>>>0)/4294967296}};
+const danceKey=()=>db.dance==='mix'?`mix:${song().id}:${db.mix[song().id]||0}`:db.dance;
+async function partsOf(key){if(!key.startsWith('mix')){const d=await loadDance(key);return[0,1,2,3,4,5,6,7].map(i=>({d,s:i*8}))}
+  const r=rnd(key),pool=[...DANCES].filter(x=>x.e>1),pick=[];while(pick.length<4)pick.push(pool.splice(Math.floor(r()*pool.length),1)[0].id);
+  const ds=await Promise.all(pick.map(loadDance)),out=[];ds.forEach(d=>{const k=Math.floor(r()*7);out.push({d,s:k*8},{d,s:k*8+8})});return out}
+const danceInfo=()=>db.dance==='mix'?{n:'מיקס',s:'ריקוד מיוחד לשיר הזה'}:DANCES.find(d=>d.id===db.dance);
+
+// ---- sound: a drum loop made in the browser
+let ac;const audio=()=>{ac??=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac};
+class Drums{
+  start(bpm,from){const a=audio();this.stop();this.out=a.createGain();this.out.gain.value=.8;this.out.connect(a.destination);this.bpm=bpm;this.t0=a.currentTime+.12-from*60/bpm;this.i=Math.ceil(from*4);this.playing=true;this.tm=setInterval(()=>this.fill(),40);this.fill()}
+  stop(){clearInterval(this.tm);this.playing=false;if(this.out){const o=this.out;o.gain.setTargetAtTime(0,ac.currentTime,.02);setTimeout(()=>o.disconnect(),200);this.out=null}}
+  beat(){return(ac.currentTime-(ac.outputLatency||ac.baseLatency||0)-this.t0)*this.bpm/60}
+  fill(){const q=60/this.bpm/4;for(;this.t0+this.i*q<ac.currentTime+.2;this.i++){const t=this.t0+this.i*q,n=((this.i%32)+32)%32,s=n%16;if(t<ac.currentTime-.02)continue;
+      if(this.i<0){if(n%4===0)this.hit(t,1800,.05,.5,'square');continue}
+      if([0,6,10].includes(s)||n===30)this.kick(t);if(s===4||s===12)this.noise(t,1400,.16,.55);if(s%2===0)this.noise(t,8000,s%4===2?.07:.03,.22);if(n===0)this.hit(t,1320,.25,.2,'triangle');
+      const b={0:55,3:55,6:65.4,10:49,14:55}[s];if(b)this.hit(t,b,.22,.42,'sine',1)}}
+  hit(t,f,d,g,type){const o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(v).connect(this.out);o.start(t);o.stop(t+d+.02)}
+  kick(t){const o=ac.createOscillator(),v=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.1);v.gain.setValueAtTime(1,t);v.gain.exponentialRampToValueAtTime(.001,t+.28);o.connect(v).connect(this.out);o.start(t);o.stop(t+.3)}
+  noise(t,f,d,g){if(!this.nb){this.nb=ac.createBuffer(1,ac.sampleRate*.3,ac.sampleRate);const x=this.nb.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1}const s=ac.createBufferSource(),h=ac.createBiquadFilter(),v=ac.createGain();s.buffer=this.nb;h.type='highpass';h.frequency.value=f;v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(h).connect(v).connect(this.out);s.start(t);s.stop(t+d+.02)}
+}
+const drums=new Drums();
+
+// ---- songs: one smooth clock for YouTube and for files
+class Media{ // players report their time a little late and in steps, so the least late report of the last seconds wins
+  constructor(){this.o=0;this.w=[];this.t=0;this.raw=-1;this.jump=true}
+  sync(){this.w=[];this.raw=-1;this.jump=true}
+  time(){const n=performance.now()/1000,r=this.read();if(!this.isPlaying()){this.w=[];this.raw=-1;return this.t=r}
+    if(r!==this.raw){this.raw=r;const o=r-n;if(this.w.length&&Math.abs(o-this.o)>.35){this.w=[];this.jump=true}this.w=this.w.filter(x=>n-x.n<4);this.w.push({n,o});const best=Math.max(...this.w.map(x=>x.o));this.o=this.w.length<2?best:this.o+(best-this.o)*.5}
+    return this.t=n+this.o}
+}
+class FileSong extends Media{constructor(s){super();this.a=new Audio(s.url);this.a.preload='auto';for(const e of['playing','seeked'])this.a.addEventListener(e,()=>this.sync())}get paused(){return this.a.paused&&!this.a.ended}read(){return this.a.currentTime}isPlaying(){return!this.a.paused&&!this.a.ended}get ended(){return this.a.ended}play(){return this.a.play()}pause(){this.a.pause()}seek(t){this.a.currentTime=t}destroy(){this.a.pause()}}
+let ytReady;const loadYT=()=>ytReady??=new Promise((ok,no)=>{if(window.YT?.Player)return ok();window.onYouTubeIframeAPIReady=()=>ok();const s=el('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>no(Error('net'));document.head.append(s);setTimeout(()=>no(Error('net')),12000)}).catch(e=>{ytReady=null;throw e});
+class YtSong extends Media{
+  constructor(s){super();this.state=-1;const box=el('div');$('video').replaceChildren(box);this.ready=loadYT().then(()=>new Promise(ok=>{this.y=new YT.Player(box,{width:'100%',height:'100%',videoId:s.vid,playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
+      onReady:()=>{this.ok=true;const t=this.y.getVideoData?.().title;if(t&&!s.title){s.title=t;save()}ok()},onStateChange:e=>{this.state=e.data;this.sync()},
+      onError:e=>say([101,150,153].includes(e.data)?'היוצרים של הסרטון הזה לא מרשים לנגן אותו כאן. כדאי לנסות סרטון אחר של אותו שיר':'הסרטון לא נפתח. כדאי לבדוק את הקישור',9)}})})).catch(()=>say('יוטיוב לא נטען. בודקים את האינטרנט ומנסים שוב',9))}
+  read(){return this.ok?this.y.getCurrentTime()||0:0}isPlaying(){return this.state===1}get paused(){return this.state===2}get ended(){return this.state===0}
+  play(){this.ready.then(()=>{this.y?.playVideo?.();setTimeout(()=>{if(S.want&&this.state!==1&&this.state!==3)say('לוחצים על הנגן של יוטיוב כדי להתחיל',6)},1800)})}
+  pause(){if(this.ok)this.y.pauseVideo()}seek(t){if(this.ok)this.y.seekTo(t,true)}destroy(){try{this.y?.destroy()}catch{}$('video').replaceChildren()}}
+let media=null,mediaId=null;
+function needMedia(){const s=song();if(s.type==='beat'){dropMedia();return null}if(mediaId!==s.id){dropMedia();media=s.type==='yt'?new YtSong(s):new FileSong(s);mediaId=s.id}return media}
+function dropMedia(){media?.destroy();media=null;mediaId=null}
+
+// ---- finding the beat in a music file
+async function findBeat(buf){const b=await audio().decodeAudioData(buf),sr=b.sampleRate,x=b.getChannelData(0),hop=Math.round(sr/100),n=Math.floor(x.length/hop),lo=new Float32Array(n),hi=new Float32Array(n);
+  const k=1-Math.exp(-2*Math.PI*150/sr);let y=0;for(let f=0;f<n;f++){let a=0,c=0;for(let i=f*hop;i<(f+1)*hop;i++){y+=k*(x[i]-y);a+=y*y;const h=x[i]-y;c+=h*h}lo[f]=Math.log(1e-5+a/hop);hi[f]=Math.log(1e-5+c/hop)}
+  const on=new Float32Array(n),ol=new Float32Array(n);for(let f=2;f<n;f++){ol[f]=Math.max(0,lo[f]-lo[f-2]);on[f]=ol[f]+Math.max(0,hi[f]-hi[f-2])*.7}let m=0;for(const v of on)m+=v/n;for(let f=0;f<n;f++)on[f]=Math.min(4,Math.max(0,on[f]-m));
+  const fps=sr/hop,score=(bpm,ret)=>{const p=fps*60/bpm,B=24,h=new Float32Array(B);for(let f=0;f<n;f++)if(on[f])h[Math.floor((f%p)/p*B)%B]+=on[f];let best=0,bi=0;for(let i=0;i<B;i++){const v=h[i]+.5*(h[(i+1)%B]+h[(i+B-1)%B]);if(v>best){best=v;bi=i}}if(!ret)return best*Math.exp(-.5*(Math.log2(bpm/108)/.55)**2);
+    const c=[h[(bi+B-1)%B],h[bi],h[(bi+1)%B]],o=(c[2]-c[0])/((c[0]+c[1]+c[2])||1);return((bi+.5+o)/B)*p/fps};
+  let bb=100,bs=0;for(let v=72;v<=150;v+=.05){const s=score(v);if(s>bs){bs=s;bb=v}}const c=bb;for(let v=c-.06;v<=c+.06;v+=.005){const s=score(v);if(s>bs){bs=s;bb=v}}if(Math.abs(bb-Math.round(bb))<.03)bb=Math.round(bb);
+  let t0=score(bb,1);const P=60/bb,e=[0,0,0,0];for(let i=0;t0+i*P<n/fps-1;i++){const f=Math.round((t0+i*P)*fps);e[i%4]+=Math.max(ol[f]||0,ol[f+1]||0,ol[f-1]||0)}t0+=e.indexOf(Math.max(...e))*P;return{bpm:+bb.toFixed(3),t0}}
+// ---- finding the beat from taps; the first tap is count 1
+export function fromTaps(tt){if(tt.length<4)return null;const g=tt.slice(1).map((t,i)=>t-tt[i]).sort((a,b)=>a-b),p=g[g.length>>1];let k=0;const ix=tt.map((t,i)=>i?k+=Math.max(1,Math.round((t-tt[i-1])/p)):0),n=tt.length,mi=ix.reduce((a,b)=>a+b)/n,mt=tt.reduce((a,b)=>a+b)/n;
+  let u=0,v=0;ix.forEach((i,j)=>{u+=(i-mi)*(tt[j]-mt);v+=(i-mi)**2});let s=u/v,bpm=60/s;const err=Math.sqrt(tt.reduce((a,t,j)=>a+(t-mt-s*(ix[j]-mi))**2,0)/Math.max(1,n-2)),se=err/Math.sqrt(v)/s*bpm;
+  if(Math.abs(bpm-Math.round(bpm))<Math.max(.15,Math.min(.45,3*se)))bpm=Math.round(bpm);let t0=mt-mi*60/bpm;while(bpm>158)bpm/=2;while(bpm<66)bpm*=2;return{bpm,t0,err}}
+
+// ---- stage
+const stage=(()=>{const cv=el('canvas'),r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
+  const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(28,1,.1,60),hemi=new THREE.HemisphereLight('#ffffff','#d9a000',2.2),sun=new THREE.DirectionalLight('#ffffff',2.4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.03;Object.assign(sun.shadow.camera,{left:-1.8,right:1.8,top:2.2,bottom:-1.8,far:12});sc.add(hemi,sun,sun.target);
+  const fl=new THREE.Mesh(new THREE.CircleGeometry(1.7,64),new THREE.MeshStandardMaterial({color:'#ffae00',roughness:1}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;const out=new THREE.Mesh(new THREE.CircleGeometry(9,48),new THREE.ShadowMaterial({opacity:.16}));out.rotation.x=-Math.PI/2;out.position.y=-.004;out.receiveShadow=true;
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.97,1,64),new THREE.MeshBasicMaterial({color:'#fffdf6',transparent:true}));ring.rotation.x=-Math.PI/2;ring.position.y=.004;sc.add(fl,out,ring);
+  const glow=[['L',LEFT],['R',RIGHT]].map(([s,c])=>{const m=new THREE.Mesh(new THREE.RingGeometry(.1,.135,32),new THREE.MeshBasicMaterial({color:c,transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;sc.add(m);return{s,m}});
+  const beams=[[-1.5,LEFT],[1.5,RIGHT],[0,'#ffc629']].map(([x,c])=>{const g=new THREE.ConeGeometry(.75,4.2,40,12,true).translate(0,-2.1,0),y=g.attributes.position,v=[];for(let i=0;i<y.count;i++){const k=Math.pow(Math.max(0,1+y.getY(i)/4.2),1.3);v.push(k,k,k)}g.setAttribute('color',new THREE.Float32BufferAttribute(v,3));const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:c,vertexColors:true,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));m.position.set(x,3.6,-1.1);m.visible=false;sc.add(m);return m});
+  const N=140,cg=new THREE.BufferGeometry(),cp=new Float32Array(N*3),cc=new Float32Array(N*3),cols=[LEFT,RIGHT,'#ffc629','#ffffff'].map(c=>new THREE.Color(c));for(let i=0;i<N;i++)cols[i%4].toArray(cc,i*3);cg.setAttribute('position',new THREE.BufferAttribute(cp,3));cg.setAttribute('color',new THREE.BufferAttribute(cc,3));const conf=new THREE.Points(cg,new THREE.PointsMaterial({size:.06,vertexColors:true}));conf.visible=false;conf.frustumCulled=false;sc.add(conf);
+  const dancer=new Dancer(LOOKS[db.look]||LOOKS[0]);sc.add(dancer.root);
+  let yaw=0,drag=0,tx=0,tz=0,show=false,host=null,ct=0;const ro=new ResizeObserver(size);function size(){if(!host)return;const w=host.clientWidth,h=host.clientHeight;if(w&&h){r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}}
+  let px=null;cv.addEventListener('pointerdown',e=>{px=e.clientX;cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(px!=null){drag-=(e.clientX-px)*.012;px=e.clientX}});for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>px=null);cv.addEventListener('dblclick',()=>drag=0);
+  return{dancer,mount(h){host=h;h.prepend(cv);ro.disconnect();ro.observe(h);size();drag=0},
+    show(v){show=v;fl.material.color.set(v?'#3a2670':'#ffae00');out.visible=!v;hemi.intensity=v?1.1:2.2;hemi.groundColor.set(v?'#3a2670':'#d9a000');beams.forEach(b=>b.visible=v);conf.visible=false},
+    party(){if(calm)return;ct=6;conf.visible=true;for(let i=0;i<N;i++){cp[i*3]=(Math.random()-.5)*3;cp[i*3+1]=2.2+Math.random()*2.5;cp[i*3+2]=(Math.random()-.5)*2}},
+    draw(pose,beat,dt,back,home){dancer.apply(pose,dt);const goal=(back?Math.PI:0);yaw+=(goal-yaw)*Math.min(1,dt*6);const a=yaw+drag+(show&&!calm?Math.sin(beat/16*Math.PI)*.22:0),f=Math.tan(cam.fov*Math.PI/360),d=Math.max(2.2/2/f,(home?1.75:1.95)/2/(f*cam.aspect));
+      const x=dancer.flip.scale.x*pose.r.x,z=pose.r.z,k=Math.min(1,dt*3);tx+=(x-tx)*k;tz+=(z-tz)*k;const sx=home?Math.min(.4,.42*cam.aspect):0;cam.position.set(tx+sx+Math.sin(a)*d,1.25,tz+Math.cos(a)*d);cam.lookAt(tx+sx,.9,tz);
+      sun.position.set(tx+1.4*Math.cos(a)+2.6*Math.sin(a),4.2,tz-1.4*Math.sin(a)+2.6*Math.cos(a));sun.target.position.set(tx,.5,tz);
+      const ph=((beat%1)+1)%1;ring.scale.setScalar(calm?1.6:1.05+ph*.6);ring.material.opacity=calm?.5:(1-ph)*.9;
+      glow.forEach(({s,m})=>{const p=dancer.foot(s),h=Math.max(0,p.y-.085);m.position.set(p.x,.008,p.z);m.material.opacity=Math.max(0,1-h/.05)});
+      beams.forEach((b,i)=>{b.position.x=tx+[-1.5,1.5,0][i];b.position.z=tz-1.1*Math.cos(a);b.rotation.z=[.3,-.3,0][i]+(calm?0:Math.sin(beat/4*Math.PI+i*2)*.14)});
+      if(ct>0){ct-=dt;for(let i=0;i<N;i++){cp[i*3+1]-=dt*(.8+i%5*.15);cp[i*3]+=Math.sin(ct*3+i)*dt*.2;if(cp[i*3+1]<0)cp[i*3+1]=-1}cg.attributes.position.needsUpdate=true;if(ct<=0)conf.visible=false}
+      r.render(sc,cam)}}})();
+
+// ---- state of the screen
+const S={scr:'home',parts:null,eight:0,step:0,want:false,start:null,taps:[],last:{}};
+let sayT;function say(t,sec=4){const m=$('msg');m.replaceChildren(...(t?[el('span','',t)]:[]));clearTimeout(sayT);if(t)sayT=setTimeout(()=>m.replaceChildren(),sec*1000)}
+const stars=()=>db.stars[danceKey()]??=[];
+const withSong=()=>S.scr==='find'||(song().type!=='beat'&&(S.scr==='show'||S.step>=2));
+const active=()=>!S.parts?null:S.scr==='learn'?(S.step===3?S.parts.slice(0,S.eight+1):[S.parts[S.eight]]):S.parts;
+const bpmNow=()=>{const s=song(),b=s.type==='beat'?(db.dance==='mix'?108:S.parts?.[0].d.bpm||100):s.bpm;return b*(S.scr==='learn'?RATE[S.step]:1)};
+const ICON={play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3.5v17l14-8.5z"/></svg>',stop:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg>'};
+let lock;async function awake(on){try{if(on)lock=await navigator.wakeLock?.request('screen');else{await lock?.release();lock=null}}catch{}}
+function play(){S.want=true;S.at=performance.now();S.start=null;S.ended=false;audio();awake(true);if(withSong()){drums.stop();const m=needMedia();if(m.ended)m.seek(0);m.jump=true;m.play()}else{media?.pause();drums.start(bpmNow(),-4)}controls()}
+function stop(){S.want=false;drums.stop();media?.pause();awake(false);controls()}
+const running=()=>withSong()?!!media?.isPlaying():drums.playing;
+const songBeat=()=>{const s=song(),t=media.time();return(t-s.t0)*s.bpm/60};
+function danceBeat(){if(!withSong())return drums.playing?drums.beat():null;if(!media||!song().bpm)return null;const b=songBeat();if(media.jump&&media.isPlaying()){media.jump=false;S.start=null}if(S.start==null)S.start=Math.ceil((b+3.5)/8)*8;return b-S.start}
+
+// ---- home
+function home(){stop();dropMedia();S.scr='home';$('studio').hidden=true;$('home').hidden=false;stage.show(false);stage.dancer.mirror(false);stage.mount($('hero'));list();preview()}
+async function preview(){const k=danceKey();S.parts=null;const i=danceInfo();$('hName').textContent=i.n;$('hStyle').textContent=i.s;try{const p=await partsOf(k);if(k===danceKey()){S.parts=p;S.t0=performance.now()}}catch{$('hStyle').textContent='הריקוד לא נטען. בודקים את האינטרנט ונוגעים בו שוב'}}
+function list(){const done=k=>(db.stars[k]||[]).filter(Boolean).length,card=(id,n,sub,e,cls)=>{const b=el('button','card '+cls);b.setAttribute('aria-pressed',db.dance===id);b.append(el('b','',n),el('span','',sub));if(e){const g=el('div','en');g.title='כמה תנועה יש בריקוד';for(let i=0;i<5;i++)g.append(el('i',i<e?'on':''));b.append(g)}
+    b.onclick=()=>{if(id==='mix'&&db.dance==='mix')db.mix[song().id]=(db.mix[song().id]||0)+1;db.dance=id;save();list();preview()};return b};
+  const sub=(d)=>{const n=done(d.id);return n?`${d.s}, ${n} מתוך 8`:d.s},L=$('dances').scrollLeft;
+  $('dances').replaceChildren(card('mix','מיקס',db.dance==='mix'?'נוגעים שוב לריקוד אחר':'ריקוד חדש לכל שיר',0,'mix'),...DANCES.map(d=>card(d.id,d.n,sub(d),d.e,'')));$('dances').scrollLeft=L;
+  $('songs').replaceChildren(...[BEAT,...db.songs].map(s=>{const w=el('div','song'+(song().id===s.id?' on':'')),b=el('button');b.setAttribute('aria-pressed',song().id===s.id);b.append(s.title||'שיר מיוטיוב');if(s.type!=='beat')b.append(el('small','',s.bpm?`${Math.round(s.bpm)} פעימות בדקה`:'עוד אין קצב'));b.onclick=()=>{db.song=s.id;save();list();if(db.dance==='mix')preview()};w.append(b);
+    if(s.type!=='beat'){const x=el('button','x','✕');x.setAttribute('aria-label','להסיר את השיר');x.onclick=()=>{db.songs=db.songs.filter(y=>y!==s);if(db.song===s.id)db.song='beat';save();list()};w.append(x)}return w}));
+  $('looks').replaceChildren(...LOOKS.map((l,i)=>{const b=el('button'),c=el('i');c.style.background=l.top;b.append(c);b.setAttribute('aria-label',l.n);b.setAttribute('aria-pressed',i===db.look);b.onclick=()=>{db.look=i;save();stage.dancer.build(l);list()};return b}));
+  const n=stars().filter(Boolean).length;$('goLearn').textContent=n&&n<8?`ממשיכים לשמינייה ${stars().findIndex((x,i)=>!x)+1||n+1}`:'ללמוד'}
+
+// ---- studio
+function enter(scr){const s=song();if(s.type!=='beat'&&!s.bpm&&scr!=='find'){S.after=scr;scr='find'}S.scr=scr;S.want=false;S.last={};$('home').hidden=true;$('studio').hidden=false;$('studio').classList.toggle('show',scr==='show');$('studio').classList.toggle('find',scr==='find');stage.show(scr==='show');stage.mount($('stage'));$('lesson').hidden=scr==='find';$('finder').hidden=scr!=='find';$('ttl').textContent=scr==='find'?'מוצאים את הקצב':danceInfo().n;$('tune').style.visibility=s.type==='beat'||scr==='find'?'hidden':'';say('');
+  if(scr==='learn'){let i=0;const st=stars();while(i<7&&st[i])i++;S.eight=st.filter(Boolean).length===8?0:i;S.step=0}if(scr==='find'){S.taps=[];taps()}view();controls();if(!S.parts)preview()}
+function view(){const b=db.back&&S.scr!=='show';stage.dancer.mirror(!b);$('view').hidden=S.scr==='show';$('view').textContent=b?'לראות מלפנים':'לראות מאחור'}
+function controls(){const on=S.want;$('play').innerHTML=on?ICON.stop:ICON.play;$('play').setAttribute('aria-label',on?'עצירה':'נגינה');const ws=S.scr!=='home'&&withSong()&&song().type!=='beat';$('video').hidden=!(ws&&song().type==='yt');$('studio').classList.toggle('playsong',on&&ws&&S.scr==='learn'&&song().type==='yt');if(ws)needMedia();
+  const st=stars();$('eights').replaceChildren(...[0,1,2,3,4,5,6,7].map(i=>{const b=el('button',st[i]?'star':'',st[i]?`★${i+1}`:`${i+1}`);b.setAttribute('aria-pressed',S.eight===i);b.setAttribute('aria-label',`שמינייה ${i+1}${st[i]?', כבר למדתי':''}`);b.onclick=()=>go(i,S.step===3&&!i?2:S.step);return b}));
+  $('steps').replaceChildren(...STEPS.map((n,i)=>{const b=el('button','',n);b.setAttribute('aria-pressed',S.step===i);b.disabled=i===3&&!S.eight;b.onclick=()=>go(S.eight,i);return b}));
+  $('next').textContent=S.step<2?'הלאה, יותר מהר':S.step===2&&S.eight?'עכשיו מחברים':'הצלחתי!'}
+function go(e,s){const was=S.want;stop();S.eight=e;S.step=s;S.last={};controls();if(was)play()}
+function next(){if(S.step<2)return go(S.eight,S.step+1);if(S.step===2&&S.eight)return go(S.eight,3);stars()[S.eight]=1;save();if(S.eight===7||stars().filter(Boolean).length===8){stop();controls();stage.party();return done('כל הריקוד אצלך!','שמונה שמיניות, ריקוד שלם. הגיע הזמן להופיע.','להופיע',()=>enter('show'))}
+  let i=S.eight+1;while(i<7&&stars()[i])i++;go(i,0);say(`כל הכבוד! שמינייה ${i+1}`)}
+function done(h,p,b,fn){$('doneH').textContent=h;$('doneP').textContent=p;$('doneB').textContent=b;$('doneB').onclick=()=>{$('dDone').close();fn()};$('doneA').onclick=()=>{$('dDone').close();home()};setTimeout(()=>$('dDone').showModal(),1600)}
+
+// ---- the 8 counts under the stage
+function info(part){const e=part.d.eights[part.s/8];$('bar').replaceChildren(...[0,1,2,3,4,5,6,7].map(i=>{const c=el('div','',i+1),p=el('p');e.steps.filter(x=>Math.floor(x[0])===i).slice(0,3).forEach(x=>{const d=el('i',x[1],x[1]==='L'?'ש':'י');d.title=x[1]==='L'?'צעד ברגל שמאל':'צעד ברגל ימין';p.append(d)});c.append(p);return c}));
+  const seen=new Set();$('cues').replaceChildren(...e.cues.filter(c=>{const k=c.t+(c.s||'');return c.n<=8&&!seen.has(k)&&seen.add(k)}).slice(0,4).map(c=>{const s=el('span','',`${Number.isInteger(c.n)?c.n:Math.floor(c.n)+' וחצי'}: ${CUE[c.t+(c.s||'')]}`);s.dataset.n=c.n;return s}))}
+function hud(b,parts){const inP=b!=null&&b>=0,i=inP?Math.floor(b/8)%parts.length:0,x=inP?b%8:b;const part=parts[i];if(S.last.part!==part){S.last.part=part;info(part)}
+  const n=b==null?'':inP?Math.floor(x)+1:b>=-4?Math.floor(b)+9:'';if(n!==S.last.n){S.last.n=n;const e=$('num');e.textContent=n;e.classList.remove('pop');void e.offsetWidth;if(n)e.classList.add('pop');[...$('bar').children].forEach((c,k)=>c.classList.toggle('on',inP&&k===n-1))}
+  for(const c of $('cues').children)c.classList.toggle('on',inP&&Math.abs(x+1-c.dataset.n)<.6);
+  if(S.scr==='learn'&&parts.length>1&&S.last.i!==i){S.last.i=i;[...$('eights').children].forEach((c,k)=>c.style.outline=k===i?'3px solid var(--pink)':'')}}
+// ---- main loop
+let prev=performance.now();function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-prev)/1000);prev=now;if(!S.parts||document.hidden)return;
+  if(S.scr==='home'){const b=calm?4:(now-S.t0)/1000*S.parts[0].d.bpm/60;stage.draw(poseAt(S.parts,b),b,dt,false,true);return}
+  if(S.scr==='find'){const g=S.guess,t=media?.time();let b=null;if(g&&media)b=(t-g.t0)*g.bpm/60;stage.draw(poseAt(S.parts,b??0),b??0,dt,false);const n=b==null?'':((Math.floor(b)%8)+8)%8+1;if(n!==S.last.n){S.last.n=n;$('num').textContent=n}return}
+  const parts=active(),b=danceBeat();stage.draw(poseAt(parts,Math.max(0,b??0)),b??0,dt,db.back&&S.scr!=='show');hud(b,parts);
+  if(S.scr==='show'&&S.want&&!S.ended&&(song().type==='beat'?b>=128:media?.ended)){S.ended=true;stop();stage.party();done('איזו הופעה!','אפשר להופיע שוב, או ללמוד ריקוד חדש.','עוד פעם',()=>play())}
+  if(withSong()&&media&&!media.ended){const p=media.isPlaying();if(p&&!S.want){S.want=true;S.at=now;controls()}else if(S.want&&media.paused&&now-S.at>1500){S.want=false;controls()}}}
+requestAnimationFrame(frame);
+
+// ---- tapping the beat
+function taps(){const n=S.taps.length;S.guess=n>=8?fromTaps(S.taps):null;$('tapN').textContent=n?`${Math.min(n,32)} מתוך 32`:'';const ok=S.guess&&n>=16;$('tapSave').disabled=!ok;$('tapSave').style.opacity=ok?1:.4;
+  $('fText').textContent=!n?'מפעילים את השיר. כשמרגישים את הקצב, מקישים בכל פעימה. ההקשה הראשונה היא על 1.':n<8?'ממשיכים, בכל פעימה...':n<32?'הדמות כבר מרגישה את הקצב. ממשיכים עד 32 כדי שיהיה מדויק!':`${Math.round(S.guess.bpm)} פעימות בדקה. מצאנו! שומרים.`}
+$('tap').addEventListener('pointerdown',e=>{e.preventDefault();const m=needMedia();if(!m?.isPlaying()){S.want=true;m?.play();say('מפעילים את השיר ואז מקישים');return}S.taps.push(m.time());taps()});
+$('tapReset').onclick=()=>{S.taps=[];taps()};
+$('tapSave').onclick=()=>{const s=song(),g=S.guess;if(!g)return;let{bpm,t0}=g;if(s.bpm&&Math.abs(s.bpm-bpm)<2){const n=Math.round((t0-s.t0)*bpm/60),m=Math.round((t0-s.t0)*s.bpm/60);if(n===m&&Math.abs(n)>24)bpm=n*60/(t0-s.t0)}s.bpm=bpm;s.t0=t0;save();media?.pause();enter(S.after||'learn');S.after=null;say('הקצב נשמר')};
+// ---- songs
+const ytId=u=>(u.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live)\/)([\w-]{11})/)||[])[1];
+const addSong=s=>{db.songs=[s,...db.songs.filter(x=>x.id!==s.id)];db.song=s.id;save();list();if(db.dance==='mix')preview()};
+$('addYt').onclick=()=>{$('ytNo').hidden=!IN_CLAUDE;$('ytYes').hidden=$('ytOk').hidden=IN_CLAUDE;$('ytErr').textContent='';$('dYt').showModal()};
+$('ytOk').onclick=()=>{const v=ytId($('ytLink').value.trim());if(!v){$('ytErr').textContent='זה לא נראה כמו קישור לסרטון ביוטיוב. מעתיקים שוב ומדביקים.';return}$('ytLink').value='';$('dYt').close();const id='yt:'+v;addSong(db.songs.find(s=>s.id===id)||{id,type:'yt',vid:v,title:''});S.after='learn';enter('find')};
+$('addFile').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=$('addFile');b.textContent='מחפשים את הקצב...';b.disabled=true;audio();const s={id:'f:'+f.name,type:'file',title:f.name.replace(/\.\w+$/,''),url:URL.createObjectURL(f)};try{Object.assign(s,await findBeat(await f.arrayBuffer()))}catch(x){console.warn(x)}b.textContent='קובץ מהטלפון';b.disabled=false;addSong(s)};
+for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
+const tuneText=()=>{$('tuneNow').textContent=`${+song().bpm.toFixed(1)} פעימות בדקה. אפשר לכוון בזמן שהשיר מתנגן.`};
+$('tune').onclick=()=>{tuneText();$('dTune').showModal()};
+for(const b of document.querySelectorAll('[data-t]'))b.onclick=()=>{const s=song(),p=60/s.bpm;({late:()=>s.t0+=.03,early:()=>s.t0-=.03,'one-':()=>s.t0-=p,'one+':()=>s.t0+=p,half:()=>{if(s.bpm>70)s.bpm/=2},dbl:()=>{if(s.bpm<110)s.bpm*=2}})[b.dataset.t]();S.start=null;save();tuneText()};
+$('retap').onclick=()=>{$('dTune').close();stop();S.after=S.scr;enter('find')};
+$('goLearn').onclick=()=>enter('learn');$('goShow').onclick=()=>enter('show');$('back').onclick=home;$('next').onclick=next;$('play').onclick=()=>S.want?stop():play();
+$('view').onclick=()=>{db.back=!db.back;save();view()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.want)stop()});
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({link:$('ytLink').value}));hot?.ready?.(d=>{if(d?.link)$('ytLink').value=d.link});
+window.__app={S,db,stage,findBeat,fromTaps,get media(){return media}};
+home();
