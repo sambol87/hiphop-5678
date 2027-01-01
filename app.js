@@ -10,8 +10,8 @@ const STEPS=['לאט','מהר יותר','בקצב','מחברים'],RATE=[.5,.75,
 const CUE={turn:'סיבוב',half:'חצי סיבוב',jump:'קפיצה',low:'יורדים למטה',up:'ידיים למעלה',kickL:'רגל שמאל למעלה',kickR:'רגל ימין למעלה'};
 // ---- what is remembered on this phone
 const db=(()=>{let d={};try{d=JSON.parse(localStorage.getItem('h5678')||'{}')}catch{}return Object.assign({songs:[],stars:{},look:0,back:true,dance:'mh04',song:'beat',mix:{}},d)})();
-const save=()=>{try{localStorage.setItem('h5678',JSON.stringify({...db,songs:db.songs.filter(s=>s.type==='yt')}))}catch{}};
-db.songs=db.songs.filter(s=>s.type==='yt');
+const save=()=>{try{localStorage.setItem('h5678',JSON.stringify({...db,songs:db.songs.filter(s=>s.type!=='file')}))}catch{}};
+db.songs=db.songs.filter(s=>s.type!=='file');
 const song=()=>db.song==='beat'?BEAT:db.songs.find(s=>s.id===db.song)||BEAT;
 // ---- a dance is 8 parts of 8 counts. "mix" builds a new one for every song
 const rnd=seed=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^(h>>>15),2246822507);h=Math.imul(h^(h>>>13),3266489909);return((h^=h>>>16)>>>0)/4294967296}};
@@ -46,16 +46,18 @@ class Media{ // players report their time a little late and in steps, so the lea
     return this.t=n+this.o}
 }
 class FileSong extends Media{constructor(s){super();this.a=new Audio(s.url);this.a.preload='auto';for(const e of['playing','seeked'])this.a.addEventListener(e,()=>this.sync())}get paused(){return this.a.paused&&!this.a.ended}read(){return this.a.currentTime}isPlaying(){return!this.a.paused&&!this.a.ended}get ended(){return this.a.ended}play(){return this.a.play()}pause(){this.a.pause()}seek(t){this.a.currentTime=t}destroy(){this.a.pause()}}
+// a song that plays on another device: only its beat is known here, from taps
+class ExtSong extends Media{constructor(){super();this.on=false;this.synced=false}read(){return performance.now()/1000}isPlaying(){return this.on}get paused(){return!this.on}get ended(){return false}play(){this.on=true;this.sync()}pause(){this.on=false}seek(){}destroy(){}}
 let ytReady;const loadYT=()=>ytReady??=new Promise((ok,no)=>{if(window.YT?.Player)return ok();window.onYouTubeIframeAPIReady=()=>ok();const s=el('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>no(Error('net'));document.head.append(s);setTimeout(()=>no(Error('net')),12000)}).catch(e=>{ytReady=null;throw e});
 class YtSong extends Media{
-  constructor(s){super();this.state=-1;const box=el('div');$('video').replaceChildren(box);this.ready=loadYT().then(()=>new Promise(ok=>{this.y=new YT.Player(box,{width:'100%',height:'100%',videoId:s.vid,playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
+  constructor(s){super();this.state=-1;const box=el('div');$('video').replaceChildren(box);this.ready=loadYT().then(()=>new Promise(ok=>{this.y=new YT.Player(box,{width:'100%',height:'100%',videoId:s.vid,playerVars:{playsinline:1,rel:0,origin:location.origin,widget_referrer:location.href},events:{
       onReady:()=>{this.ok=true;const t=this.y.getVideoData?.().title;if(t&&!s.title){s.title=t;save()}ok()},onStateChange:e=>{this.state=e.data;this.sync()},
-      onError:e=>say([101,150,153].includes(e.data)?'היוצרים של הסרטון הזה לא מרשים לנגן אותו כאן. כדאי לנסות סרטון אחר של אותו שיר':'הסרטון לא נפתח. כדאי לבדוק את הקישור',9)}})})).catch(()=>say('יוטיוב לא נטען. בודקים את האינטרנט ומנסים שוב',9))}
+      onError:e=>blocked(s,e.data)}})})).catch(()=>say('יוטיוב לא נטען. בודקים את האינטרנט ומנסים שוב',9))}
   read(){return this.ok?this.y.getCurrentTime()||0:0}isPlaying(){return this.state===1}get paused(){return this.state===2}get ended(){return this.state===0}
   play(){this.ready.then(()=>{this.y?.playVideo?.();setTimeout(()=>{if(S.want&&this.state!==1&&this.state!==3)say('לוחצים על הנגן של יוטיוב כדי להתחיל',6)},1800)})}
   pause(){if(this.ok)this.y.pauseVideo()}seek(t){if(this.ok)this.y.seekTo(t,true)}destroy(){try{this.y?.destroy()}catch{}$('video').replaceChildren()}}
 let media=null,mediaId=null;
-function needMedia(){const s=song();if(s.type==='beat'){dropMedia();return null}if(mediaId!==s.id){dropMedia();media=s.type==='yt'?new YtSong(s):new FileSong(s);mediaId=s.id}return media}
+function needMedia(){const s=song();if(s.type==='beat'){dropMedia();return null}if(mediaId!==s.id){dropMedia();media=s.type==='yt'?new YtSong(s):s.type==='ext'?new ExtSong():new FileSong(s);mediaId=s.id}return media}
 function dropMedia(){media?.destroy();media=null;mediaId=null}
 
 // ---- finding the beat in a music file
@@ -103,7 +105,7 @@ const active=()=>!S.parts?null:S.scr==='learn'?(S.step===3?S.parts.slice(0,S.eig
 const bpmNow=()=>{const s=song(),b=s.type==='beat'?(db.dance==='mix'?108:S.parts?.[0].d.bpm||100):s.bpm;return b*(S.scr==='learn'?RATE[S.step]:1)};
 const ICON={play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3.5v17l14-8.5z"/></svg>',stop:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg>'};
 let lock;async function awake(on){try{if(on)lock=await navigator.wakeLock?.request('screen');else{await lock?.release();lock=null}}catch{}}
-function play(){S.want=true;S.at=performance.now();S.start=null;S.ended=false;audio();awake(true);if(withSong()){drums.stop();const m=needMedia();if(m.ended)m.seek(0);m.jump=true;m.play()}else{media?.pause();drums.start(bpmNow(),-4)}controls()}
+function play(){const ext=withSong()&&song().type==='ext';if(ext&&!needMedia().synced){S.after=S.scr;return enter('find')}S.want=true;S.at=performance.now();S.start=null;S.ended=false;if(ext)ac?.suspend();else audio();awake(true);if(withSong()){drums.stop();const m=needMedia();if(m.ended)m.seek(0);m.jump=true;m.play()}else{media?.pause();drums.start(bpmNow(),-4)}controls()}
 function stop(){S.want=false;drums.stop();media?.pause();awake(false);controls()}
 const running=()=>withSong()?!!media?.isPlaying():drums.playing;
 const songBeat=()=>{const s=song(),t=media.time();return(t-s.t0)*s.bpm/60};
@@ -119,11 +121,11 @@ function list(){const done=k=>(db.stars[k]||[]).filter(Boolean).length,card=(id,
   $('songs').replaceChildren(...[BEAT,...db.songs].map(s=>{const w=el('div','song'+(song().id===s.id?' on':'')),b=el('button');b.setAttribute('aria-pressed',song().id===s.id);b.append(s.title||'שיר מיוטיוב');if(s.type!=='beat')b.append(el('small','',s.bpm?`${Math.round(s.bpm)} פעימות בדקה`:'עוד אין קצב'));b.onclick=()=>{db.song=s.id;save();list();if(db.dance==='mix')preview()};w.append(b);
     if(s.type!=='beat'){const x=el('button','x','✕');x.setAttribute('aria-label','להסיר את השיר');x.onclick=()=>{db.songs=db.songs.filter(y=>y!==s);if(db.song===s.id)db.song='beat';save();list()};w.append(x)}return w}));
   $('looks').replaceChildren(...LOOKS.map((l,i)=>{const b=el('button'),c=el('i');c.style.background=l.top;b.append(c);b.setAttribute('aria-label',l.n);b.setAttribute('aria-pressed',i===db.look);b.onclick=()=>{db.look=i;save();stage.dancer.build(l);list()};return b}));
-  const n=stars().filter(Boolean).length;$('goLearn').textContent=n&&n<8?`ממשיכים לשמינייה ${stars().findIndex((x,i)=>!x)+1||n+1}`:'ללמוד'}
+  const n=stars().filter(Boolean).length;$('goLearn').textContent=n&&n<8?'ממשיכים ללמוד':'ללמוד'}
 
 // ---- studio
-function enter(scr){const s=song();if(s.type!=='beat'&&!s.bpm&&scr!=='find'){S.after=scr;scr='find'}S.scr=scr;S.want=false;S.last={};$('home').hidden=true;$('studio').hidden=false;$('studio').classList.toggle('show',scr==='show');$('studio').classList.toggle('find',scr==='find');stage.show(scr==='show');stage.mount($('stage'));$('lesson').hidden=scr==='find';$('finder').hidden=scr!=='find';$('ttl').textContent=scr==='find'?'מוצאים את הקצב':danceInfo().n;$('tune').style.visibility=s.type==='beat'||scr==='find'?'hidden':'';say('');
-  if(scr==='learn'){let i=0;const st=stars();while(i<7&&st[i])i++;S.eight=st.filter(Boolean).length===8?0:i;S.step=0}if(scr==='find'){S.taps=[];taps()}view();controls();if(!S.parts)preview()}
+function enter(scr,keep){const s=song();if(s.type!=='beat'&&!s.bpm&&scr!=='find'){S.after=scr;scr='find'}S.scr=scr;S.want=false;S.last={};$('home').hidden=true;$('studio').hidden=false;$('studio').classList.toggle('show',scr==='show');$('studio').classList.toggle('find',scr==='find');stage.show(scr==='show');stage.mount($('stage'));$('lesson').hidden=scr==='find';$('finder').hidden=scr!=='find';$('ttl').textContent=scr==='find'?'מוצאים את הקצב':danceInfo().n;$('tune').style.visibility=s.type==='beat'||scr==='find'?'hidden':'';say('');
+  if(scr==='learn'&&!keep){let i=0;const st=stars();while(i<7&&st[i])i++;S.eight=st.filter(Boolean).length===8?0:i;S.step=0}if(scr==='find'){S.taps=[];needMedia();taps()}view();controls();if(!S.parts)preview()}
 function view(){const b=db.back&&S.scr!=='show';stage.dancer.mirror(!b);$('view').hidden=S.scr==='show';$('view').textContent=b?'לראות מלפנים':'לראות מאחור'}
 function controls(){const on=S.want;$('play').innerHTML=on?ICON.stop:ICON.play;$('play').setAttribute('aria-label',on?'עצירה':'נגינה');const ws=S.scr!=='home'&&withSong()&&song().type!=='beat';$('video').hidden=!(ws&&song().type==='yt');$('studio').classList.toggle('playsong',on&&ws&&S.scr==='learn'&&song().type==='yt');if(ws)needMedia();
   const st=stars();$('eights').replaceChildren(...[0,1,2,3,4,5,6,7].map(i=>{const b=el('button',st[i]?'star':'',st[i]?`★${i+1}`:`${i+1}`);b.setAttribute('aria-pressed',S.eight===i);b.setAttribute('aria-label',`שמינייה ${i+1}${st[i]?', כבר למדתי':''}`);b.onclick=()=>go(i,S.step===3&&!i?2:S.step);return b}));
@@ -151,16 +153,26 @@ let prev=performance.now();function frame(now){requestAnimationFrame(frame);cons
 requestAnimationFrame(frame);
 
 // ---- tapping the beat
-function taps(){const n=S.taps.length;S.guess=n>=8?fromTaps(S.taps):null;$('tapN').textContent=n?`${Math.min(n,32)} מתוך 32`:'';const ok=S.guess&&n>=16;$('tapSave').disabled=!ok;$('tapSave').style.opacity=ok?1:.4;
-  $('fText').textContent=!n?'מפעילים את השיר. כשמרגישים את הקצב, מקישים בכל פעימה. ההקשה הראשונה היא על 1.':n<8?'ממשיכים, בכל פעימה...':n<32?'הדמות כבר מרגישה את הקצב. ממשיכים עד 32 כדי שיהיה מדויק!':`${Math.round(S.guess.bpm)} פעימות בדקה. מצאנו! שומרים.`}
-$('tap').addEventListener('pointerdown',e=>{e.preventDefault();const m=needMedia();if(!m?.isPlaying()){S.want=true;m?.play();say('מפעילים את השיר ואז מקישים');return}S.taps.push(m.time());taps()});
+// the speed of a song from another device is already known the second time, so 8 taps are enough
+const need=()=>song().type==='ext'&&song().bpm?8:32;
+function guess(){const s=song(),g=fromTaps(S.taps);if(!g||need()===32||Math.abs(g.bpm/s.bpm-1)>.06)return g;const p=60/s.bpm,a=S.taps[0],o=S.taps.map(t=>t-Math.round((t-a)/p)*p);return{bpm:s.bpm,t0:o.reduce((x,y)=>x+y)/o.length}}
+function taps(){const n=S.taps.length,N=need(),ex=song().type==='ext';S.guess=n>=8?guess():null;$('tapN').textContent=n?`${Math.min(n,N)} מתוך ${N}`:'';const ok=S.guess&&n>=Math.min(16,N);$('tapSave').textContent=ex?'לרקוד!':'שומרים';$('tapSave').disabled=!ok;$('tapSave').style.opacity=ok?1:.4;
+  $('fText').textContent=!n?(ex?'מפעילים את השיר במכשיר השני. ':'מפעילים את השיר. ')+'כשמרגישים את הקצב, מקישים בכל פעימה. ההקשה הראשונה היא על 1.':n<8?'ממשיכים, בכל פעימה...':n<N?'הדמות כבר מרגישה את הקצב. ממשיכים עד 32 כדי שיהיה מדויק!':`${Math.round(S.guess.bpm)} פעימות בדקה. ${ex?'מצאנו! לא עוצרים את השיר ולוחצים לרקוד.':'מצאנו! שומרים.'}`}
+$('tap').addEventListener('pointerdown',e=>{e.preventDefault();const m=needMedia();if(song().type==='ext'&&!m.isPlaying())m.play();if(!m?.isPlaying()){S.want=true;m?.play();say('מפעילים את השיר ואז מקישים');return}S.taps.push(m.time());taps()});
 $('tapReset').onclick=()=>{S.taps=[];taps()};
-$('tapSave').onclick=()=>{const s=song(),g=S.guess;if(!g)return;let{bpm,t0}=g;if(s.bpm&&Math.abs(s.bpm-bpm)<2){const n=Math.round((t0-s.t0)*bpm/60),m=Math.round((t0-s.t0)*s.bpm/60);if(n===m&&Math.abs(n)>24)bpm=n*60/(t0-s.t0)}s.bpm=bpm;s.t0=t0;save();media?.pause();enter(S.after||'learn');S.after=null;say('הקצב נשמר')};
+$('tapSave').onclick=()=>{const s=song(),g=S.guess;if(!g)return;let{bpm,t0}=g;if(s.type!=='ext'&&s.bpm&&Math.abs(s.bpm-bpm)<2){const n=Math.round((t0-s.t0)*bpm/60),m=Math.round((t0-s.t0)*s.bpm/60);if(n===m&&Math.abs(n)>24)bpm=n*60/(t0-s.t0)}const again=!!s.bpm;s.bpm=bpm;s.t0=t0;save();const to=S.after||'learn';S.after=null;if(s.type==='ext'){media.synced=true;enter(to,again);if(to==='learn'&&S.step<2){S.step=2;controls()}play();return}media?.pause();enter(to,again);say('הקצב נשמר')};
 // ---- songs
 const ytId=u=>(u.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live)\/)([\w-]{11})/)||[])[1];
 const addSong=s=>{db.songs=[s,...db.songs.filter(x=>x.id!==s.id)];db.song=s.id;save();list();if(db.dance==='mix')preview()};
 $('addYt').onclick=()=>{$('ytNo').hidden=!IN_CLAUDE;$('ytYes').hidden=$('ytOk').hidden=IN_CLAUDE;$('ytErr').textContent='';$('dYt').showModal()};
 $('ytOk').onclick=()=>{const v=ytId($('ytLink').value.trim());if(!v){$('ytErr').textContent='זה לא נראה כמו קישור לסרטון ביוטיוב. מעתיקים שוב ומדביקים.';return}$('ytLink').value='';$('dYt').close();const id='yt:'+v;addSong(db.songs.find(s=>s.id===id)||{id,type:'yt',vid:v,title:''});S.after='learn';enter('find')};
+// a video that YouTube will not play here
+function blocked(s,code){S.bad=s;stop();db.songs=db.songs.filter(x=>x!==s);if(db.song===s.id)db.song='beat';save();const own=[101,150].includes(code);
+  $('blkH').textContent=own?'הסרטון הזה חסום':'הסרטון לא נפתח';$('blkP').textContent=(own?'מי שהעלה אותו לא מרשה לנגן אותו באתרים אחרים. השיר עצמו לא חסום! לרוב יש סרטון אחר של אותו שיר שכן עובד, או שאפשר לנגן אותו במכשיר אחר.':code===153?'יוטיוב לא זיהה את האתר. זו תקלה באתר ולא בשיר.':'אולי הסרטון נמחק או פרטי. אפשר לנסות קישור אחר.')+` (קוד ${code})`;
+  $('blkFind').href='https://www.youtube.com/results?search_query='+encodeURIComponent((s.title||'')+' lyrics');$('dBlk').showModal()}
+const addExt=t=>{const id='ext:'+(t||'שיר');addSong(db.songs.find(s=>s.id===id)||{id,type:'ext',title:t||'שיר ממכשיר אחר'});S.after='learn';enter('find')};
+$('blkNew').onclick=()=>{$('dBlk').close();home();$('addYt').click()};$('blkExt').onclick=()=>{$('dBlk').close();dropMedia();addExt(S.bad?.title)};
+$('addExt').onclick=()=>$('dExt').showModal();$('extOk').onclick=()=>{$('dExt').close();const v=$('extName').value.trim();$('extName').value='';addExt(v)};
 $('addFile').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const b=$('addFile');b.textContent='מחפשים את הקצב...';b.disabled=true;audio();const s={id:'f:'+f.name,type:'file',title:f.name.replace(/\.\w+$/,''),url:URL.createObjectURL(f)};try{Object.assign(s,await findBeat(await f.arrayBuffer()))}catch(x){console.warn(x)}b.textContent='קובץ מהטלפון';b.disabled=false;addSong(s)};
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
@@ -168,7 +180,7 @@ const tuneText=()=>{$('tuneNow').textContent=`${+song().bpm.toFixed(1)} פעימ
 $('tune').onclick=()=>{tuneText();$('dTune').showModal()};
 for(const b of document.querySelectorAll('[data-t]'))b.onclick=()=>{const s=song(),p=60/s.bpm;({late:()=>s.t0+=.03,early:()=>s.t0-=.03,'one-':()=>s.t0-=p,'one+':()=>s.t0+=p,half:()=>{if(s.bpm>70)s.bpm/=2},dbl:()=>{if(s.bpm<110)s.bpm*=2}})[b.dataset.t]();S.start=null;save();tuneText()};
 $('retap').onclick=()=>{$('dTune').close();stop();S.after=S.scr;enter('find')};
-$('goLearn').onclick=()=>enter('learn');$('goShow').onclick=()=>enter('show');$('back').onclick=home;$('next').onclick=next;$('play').onclick=()=>S.want?stop():play();
+$('goLearn').onclick=()=>enter('learn');$('goShow').onclick=()=>enter('show');$('back').onclick=home;$('next').onclick=next;$('play').onclick=()=>{if(!S.want)return play();const ext=withSong()&&song().type==='ext',b=ext?danceBeat():0;stop();if(ext){media.synced=false;if(S.scr==='show'&&b>=64){stage.party();done('איזו הופעה!','אפשר להופיע שוב, או ללמוד ריקוד חדש.','עוד פעם',()=>play())}}};
 $('view').onclick=()=>{db.back=!db.back;save();view()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.want)stop()});
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({link:$('ytLink').value}));hot?.ready?.(d=>{if(d?.link)$('ytLink').value=d.link});
