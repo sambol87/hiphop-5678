@@ -28,4 +28,6 @@ for(const id of PICK){const f=files.find(x=>x.startsWith(id+'_')),m=meta[f],e=JS
   const good=starts.filter(s=>s.b.k%8===0&&s.b.k>=8&&s.b.k<=120),first=good.find(s=>/chorus|hook|refrain/i.test(s.n))||good.find(s=>!/intro|silence/i.test(s.n));
   const s={v:e.video_id,t:m.title.replace(/ \((edited|clean edit|radio edit|MUSIC CLIP|single version|Promo Only clean edit|pop edit)\)/i,''),a:m.artist,b:+(60/P).toFixed(2),d:Math.round(e.yt_duration),g:first?first.b.k:8,m:keep.map(i=>[+v[i].t.toFixed(3),+v[i].k.toFixed(3)])};out.push(s);
   if(LOG)console.log(id,s.t,'-',s.a,'| bpm',s.b,'meta',m.bpm,'| points',s.m.length,'| odd',odd,'| sure',sure.toFixed(2),'| unmarked',fill.toFixed(0)+'s','worst',worst.toFixed(2),'| go',s.g,first?.n,'| starts',v[0].t.toFixed(1),'of',s.d)}
-out.sort((a,b)=>a.t.localeCompare(b.t));fs.writeFileSync(OUT,'[\n'+out.map(s=>JSON.stringify(s)).join(',\n')+'\n]\n');console.log(out.length,'songs',(fs.statSync(OUT).size/1024).toFixed(0)+'KB; left out:\n'+bad.join('\n'));
+out.sort((a,b)=>a.t.localeCompare(b.t));
+// Israeli songs: nobody has marked their beats, so they come without a map and the phone listens to them once
+out.unshift(...JSON.parse(fs.readFileSync(new URL('./israeli.json',import.meta.url))).map(s=>({...s,il:1})));fs.writeFileSync(OUT,'[\n'+out.map(s=>JSON.stringify(s)).join(',\n')+'\n]\n');console.log(out.length,'songs',(fs.statSync(OUT).size/1024).toFixed(0)+'KB; left out:\n'+bad.join('\n'));

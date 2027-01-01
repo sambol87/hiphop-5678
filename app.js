@@ -16,8 +16,8 @@ const song=()=>db.song==='beat'?BEAT:db.songs.find(s=>s.id===db.song)||BEAT;
 // ---- a dance is 8 parts of 8 counts. "mix" builds a new one for every song
 const rnd=seed=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^(h>>>15),2246822507);h=Math.imul(h^(h>>>13),3266489909);return((h^=h>>>16)>>>0)/4294967296}};
 // ready songs: every beat was marked by people, as [second in the video, number of the beat]
-let LIB=[];const libReady=fetch('./songs.json?v=3').then(r=>r.json()).then(x=>LIB=x).catch(()=>LIB);
-const libSong=x=>({id:'yt:'+x.v,type:'yt',vid:x.v,title:x.t,artist:x.a,bpm:x.b,map:x.m,go:x.g,off:0,sh:0});
+let LIB=[];const libReady=fetch('./songs.json?v=4').then(r=>r.json()).then(x=>LIB=x).catch(()=>LIB);
+const libSong=x=>db.songs.find(s=>s.vid===x.v)||(x.il?{id:'yt:'+x.v,type:'yt',vid:x.v,title:x.t,artist:x.a}:{id:'yt:'+x.v,type:'yt',vid:x.v,title:x.t,artist:x.a,bpm:x.b,map:x.m,go:x.g,off:0,sh:0});
 const lerpMap=(m,x,i,o,k)=>{let a=0;while(a<m.length-2&&m[a+1][i]<=x)a++;const p=m[a],q=m[a+1];if(x<p[i])return p[o]+(x-p[i])*k;if(x>q[i])return q[o]+(x-q[i])*k;return p[o]+(x-p[i])*(q[o]-p[o])/(q[i]-p[i])};
 const beatAt=(s,t)=>s.map?lerpMap(s.map,t-s.off,0,1,s.bpm/60)+s.sh:(t-s.t0)*s.bpm/60;
 const startAt=()=>{const s=song();return s.map?Math.max(0,lerpMap(s.map,(S.scr==='show'?0:s.go)-5-s.sh,1,0,60/s.bpm)+s.off):0};
@@ -139,7 +139,7 @@ function list(){const done=k=>(db.stars[k]||[]).filter(Boolean).length,card=(id,
     b.onclick=()=>{if(id==='mix'&&db.dance==='mix')db.mix[song().id]=(db.mix[song().id]||0)+1;db.dance=id;save();list();preview()};return b};
   const sub=(d)=>{const n=done(d.id);return n?`${d.s}, ${n} מתוך 8`:d.s},L=$('dances').scrollLeft;
   $('dances').replaceChildren(card('mix','מיקס',db.dance==='mix'?'נוגעים שוב לריקוד אחר':'ריקוד חדש לכל שיר',0,'mix'),...DANCES.map(d=>card(d.id,d.n,sub(d),d.e,'')));$('dances').scrollLeft=L;
-  $('songs').replaceChildren(...[BEAT,...db.songs].map(s=>{const w=el('div','song'+(song().id===s.id?' on':'')),b=el('button');b.setAttribute('aria-pressed',song().id===s.id);b.append(el('bdi','',s.title||'שיר מיוטיוב'));if(s.type!=='beat')b.append(el('small','',s.map?`${s.artist}, הקצב מוכן`:s.bpm?`${Math.round(s.bpm)} פעימות בדקה`:'עוד אין קצב'));b.onclick=()=>{db.song=s.id;save();list();if(db.dance==='mix')preview()};w.append(b);
+  $('songs').replaceChildren(...[BEAT,...db.songs].map(s=>{const w=el('div','song'+(song().id===s.id?' on':'')),b=el('button');b.setAttribute('aria-pressed',song().id===s.id);b.append(el('bdi','',s.title||'שיר מיוטיוב'));if(s.type!=='beat')b.append(el('small','',(s.artist?s.artist+', ':'')+(s.map||(s.artist&&s.bpm)?'הקצב מוכן':s.bpm?`${Math.round(s.bpm)} פעימות בדקה`:'בפעם הראשונה הטלפון מקשיב')));b.onclick=()=>{db.song=s.id;save();list();if(db.dance==='mix')preview()};w.append(b);
     if(s.type!=='beat'){const x=el('button','x','✕');x.setAttribute('aria-label','להסיר את השיר');x.onclick=()=>{db.songs=db.songs.filter(y=>y!==s);if(db.song===s.id)db.song='beat';save();list()};w.append(x)}return w}));
   $('looks').replaceChildren(...LOOKS.map((l,i)=>{const b=el('button'),c=el('i');c.style.background=l.top;b.append(c);b.setAttribute('aria-label',l.n);b.setAttribute('aria-pressed',i===db.look);b.onclick=()=>{db.look=i;save();stage.dancer.build(l);list()};return b}));
   const n=stars().filter(Boolean).length;$('goLearn').textContent=n&&n<8?'ממשיכים ללמוד':'ללמוד'}
@@ -199,15 +199,16 @@ const addSong=s=>{db.songs=[s,...db.songs.filter(x=>x.id!==s.id)];db.song=s.id;s
 $('addYt').onclick=()=>{$('ytNo').hidden=!IN_CLAUDE;$('ytYes').hidden=$('ytOk').hidden=IN_CLAUDE;$('ytErr').textContent='';$('dYt').showModal()};
 $('ytOk').onclick=()=>{const v=ytId($('ytLink').value.trim());if(!v){$('ytErr').textContent='זה לא נראה כמו קישור לסרטון ביוטיוב. מעתיקים שוב ומדביקים.';return}$('ytLink').value='';$('dYt').close();const id='yt:'+v,L=LIB.find(x=>x.v===v);if(L)return addSong(libSong(L));addSong(db.songs.find(s=>s.id===id)||{id,type:'yt',vid:v,title:''});S.after='learn';enter('find')};
 // a video that YouTube will not play here
-function blocked(s,code){S.bad=s;stop();db.songs=db.songs.filter(x=>x!==s);if(db.song===s.id)db.song='beat';if(s.map)(db.no??={})[s.vid]=1;save();const own=[101,150].includes(code);
+function blocked(s,code){S.bad=s;stop();db.songs=db.songs.filter(x=>x!==s);if(db.song===s.id)db.song='beat';if(s.artist)(db.no??={})[s.vid]=1;save();const own=[101,150].includes(code);
   $('blkH').textContent=own?'הסרטון הזה חסום':'הסרטון לא נפתח';$('blkP').textContent=(own?'מי שהעלה אותו לא מרשה לנגן אותו באתרים אחרים. השיר עצמו לא חסום! לרוב יש סרטון אחר של אותו שיר שכן עובד, או שאפשר לנגן אותו במכשיר אחר.':code===153?'יוטיוב לא זיהה את האתר. זו תקלה באתר ולא בשיר.':'אולי הסרטון נמחק או פרטי. אפשר לנסות קישור אחר.')+` (קוד ${code})`;
   $('blkFind').href='https://www.youtube.com/results?search_query='+encodeURIComponent((s.title||'')+' lyrics');$('dBlk').showModal()}
 const addExt=t=>{const id='ext:'+(t||'שיר');addSong(db.songs.find(s=>s.id===id)||{id,type:'ext',title:t||'שיר ממכשיר אחר'});S.after='learn';enter('find')};
 // the list of ready songs
-let speed=0;const SPEEDS=['הכל','רגוע','בינוני','מהיר'],speedOf=b=>b<101?1:b<121?2:3;
-function shelf(){const q=$('libQ').value.trim().toLowerCase(),no=db.no||{};$('tempo').replaceChildren(...SPEEDS.map((n,i)=>{const b=el('button','',n);b.setAttribute('aria-pressed',speed===i);b.onclick=()=>{speed=i;shelf()};return b}));
-  const L=LIB.filter(x=>(!speed||speedOf(x.b)===speed)&&(!q||(x.t+' '+x.a).toLowerCase().includes(q)));
-  $('lib').replaceChildren(...L.map(x=>{const b=el('button'),d=el('bdi','',x.t);d.append(el('small','',x.a));b.append(d,el('i','',no[x.v]?'לא נפתח':SPEEDS[speedOf(x.b)]));b.onclick=()=>{$('dPick').close();addSong(libSong(x));$('songs').scrollIntoView({block:'center'})};return b}));
+let speed=0;const SPEEDS=['הכל','רגוע','בינוני','מהיר','ישראלי'],speedOf=b=>b<101?1:b<121?2:3;
+function shelf(){const q=$('libQ').value.trim().toLowerCase(),no=db.no||{};$('tempo').replaceChildren(...[0,4,1,2,3].map(i=>{const n=SPEEDS[i];const b=el('button','',n);b.setAttribute('aria-pressed',speed===i);b.onclick=()=>{speed=i;shelf()};return b}));
+  const L=LIB.filter(x=>(!speed||(x.il?4:speedOf(x.b))===speed)&&(!q||(x.t+' '+x.a+' '+(x.k||'')).toLowerCase().includes(q)));
+  $('lib').replaceChildren(...L.map(x=>{const b=el('button'),d=el('bdi','',x.t);d.append(el('small','',x.a));b.append(d,el('i','',no[x.v]?'לא נפתח':!x.il?SPEEDS[speedOf(x.b)]:db.songs.some(s=>s.vid===x.v&&s.bpm)?'הקצב מוכן':'מקשיבים פעם אחת'));b.onclick=()=>{$('dPick').close();addSong(libSong(x));$('songs').scrollIntoView({block:'center'})};return b}));
+  if(speed===4&&L.length)$('lib').prepend(el('p','','בשירים האלה הטלפון מקשיב בפעם הראשונה בערך 24 שניות, ואז זוכר את הקצב.'));
   if(!L.length)$('lib').append(el('p','',LIB.length?'השיר הזה לא ברשימה. אפשר להוסיף אותו עם "שיר מיוטיוב", והטלפון יקשיב לו וימצא את הקצב.':'הרשימה לא נטענה. בודקים את האינטרנט ומנסים שוב.'))}
 $('libQ').oninput=shelf;$('pick').onclick=async()=>{if(IN_CLAUDE)return $('addYt').click();await libReady;$('libQ').value='';shelf();$('dPick').showModal()};
 $('blkNew').onclick=()=>{$('dBlk').close();home();$('pick').click()};$('blkExt').onclick=()=>{$('dBlk').close();dropMedia();addExt(S.bad?.title)};
