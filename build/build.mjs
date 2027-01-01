@@ -7,6 +7,11 @@ const LIST=[['gMH_sFM_cAll_d22_mMH3_ch04',110],['gMH_sFM_cAll_d23_mMH3_ch11',110
 ['gLO_sFM_cAll_d13_mLO2_ch03',100],['gLO_sFM_cAll_d14_mLO2_ch10',100],['gLO_sFM_cAll_d15_mLO2_ch17',100],
 ['gKR_sFM_cAll_d28_mKR2_ch03',100],['gKR_sFM_cAll_d29_mKR2_ch10',100],
 ['gHO_sFM_cAll_d19_mHO5_ch06',135],['gHO_sFM_cAll_d21_mHO5_ch20',135]];
+// left out after looking at them: almost no movement, or less suitable for children
+const DROP=['LO1','LO2','LO3','LO4','LO5','PO3','PO4','PO5','PO9','LH5','LH8','LH10'];
+// the basic moves of each style, 16 counts each: [style, tempo number, tempo, the two dancers]
+for(const[g,m,b,...d]of[['MH',3,110,'d22','d24'],['LH',4,120,'d17','d18'],['PO',1,90,'d10','d11'],['LO',2,100,'d13','d15'],['KR',2,100,'d28','d30'],['HO',5,135,'d20','d21']])
+  for(let c=1;c<=10;c++){if(DROP.includes(g+c))continue;const n=k=>`g${g}_sBM_cAll_${d[k]}_m${g}${m}_ch${String(c).padStart(2,'0')}`,k=c%2;LIST.push([process.env.SKIP?.includes(n(k))?n(1-k):n(k),b,2])}
 // --- small vector and quaternion helpers, quaternions are [x,y,z,w]
 const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),len=a=>Math.sqrt(dot(a,a)),unit=a=>{const l=len(a)||1;return a.map(x=>x/l)};
@@ -33,10 +38,15 @@ function parse(b){ // the files are pickles: only the raw number blocks are read
   const P=block('smpl_poses',L=>L>1e5&&L%288===0),N=P.length/288,S=block('smpl_scaling',L=>L===4).readFloatLE(0),T=block('smpl_trans',L=>L===N*12);
   return{N,pose:(t,j)=>[0,1,2].map(c=>P.readFloatLE((t*72+j*3+c)*4)),root:t=>[0,1,2].map(c=>T.readFloatLE((t*3+c)*4)/S*LEG)}}
 function fk(q,r){const G=[],P=[];for(let j=0;j<22;j++){const p=PAR[j];if(p<0){G[j]=q[0];P[j]=r}else{G[j]=q[j]?qm(G[p],q[j]):G[p];P[j]=add(P[p],rot(G[p],OFF[j]))}}return{G,P}}
-function make(d,bpm){
+// the recordings have a few flashes where a joint jumps away and back within a tenth of a second: these frames are bridged.
+// "step" is a speed that no dancer has; only around such a frame anything is changed, so sharp moves stay sharp
+let bridged={};function bridge(a,lim,dist,blend,name,step){const n=a.length,bad=new Uint8Array(n),jump=a.map((x,t)=>t>0&&dist(x,a[t-1])>step);for(const w of[3,5,8])for(let t=w;t<n-w;t++){if(!jump.slice(t-w,t+w+1).some(x=>x))continue;const p=a[t-w],q=a[t+w],off=dist(a[t],blend(p,q,.5));if(off>lim&&off>dist(p,q)*.8)for(let i=Math.max(0,t-3);i<=Math.min(n-1,t+3);i++)bad[i]=1}
+  for(let t=1;t<n-1;t++)if(bad[t]){let e=t;while(e<n-1&&bad[e])e++;const p=a[t-1],q=a[e];for(let i=t;i<e;i++)a[i]=blend(p,q,(i-t+1)/(e-t+1));bridged[name]=(bridged[name]||0)+e-t;t=e}return a}
+const LIM={0:.4,1:.7,2:.7,3:.5,6:.5,9:.5,12:.6,13:.5,14:.5,15:.8,4:.9,5:.9,16:1.1,17:1.1,18:1.5,19:1.5};
+function make(d,bpm,E=8){
   const js=KEEP.filter(j=>j!==7&&j!==8),cols={};
-  for(const j of js){const a=[];for(let t=0;t<d.N;t++){const v=d.pose(t,j),l=len(v);a.push(l<1e-8?[0,0,0,1]:ax(mul(v,1/l),l))}cols[j]=qsmooth(a,1.5)}
-  const rs=gauss(Array.from({length:d.N},(_,t)=>d.root(t)),1.5),F=Math.floor(d.N/2),Q=[],R=[];
+  for(const j of js){const a=[];for(let t=0;t<d.N;t++){const v=d.pose(t,j),l=len(v);a.push(l<1e-8?[0,0,0,1]:ax(mul(v,1/l),l))}cols[j]=qsmooth(bridge(a,LIM[j]??1,(p,q)=>2*Math.acos(Math.min(1,Math.abs(dot(p,q)))),mix,j,(j>15?60:[4,5,13,14].includes(j)?45:28)/60),1.5)}
+  const rs=gauss(bridge(Array.from({length:d.N},(_,t)=>d.root(t)),.1,(p,q)=>len(sub(p,q)),(p,q,t)=>add(mul(p,1-t),mul(q,t)),'root',.09),1.5),F=Math.floor(d.N/2),Q=[],R=[];
   for(let f=0;f<F;f++){const q=[];for(const j of js)q[j]=cols[j][f*2];Q.push(q);R.push(rs[f*2])}
   // face the viewer, stand in the middle
   const yawOf=q=>{const z=rot(q,[0,0,1]);return Math.atan2(z[0],z[2])},my=pct(Q.map(q=>yawOf(q[0])),.5),fix=ax([0,1,0],-my);
@@ -70,7 +80,7 @@ function make(d,bpm){
   // what happens on every count
   const fb=FPS*60/bpm,B=f=>f/fb,half=b=>Math.round(b*2)/2,eights=[];let yw=K.map(k=>yawOf(k.G[0]));for(let f=1;f<F;f++){while(yw[f]-yw[f-1]>Math.PI)yw[f]-=2*Math.PI;while(yw[f]-yw[f-1]<-Math.PI)yw[f]+=2*Math.PI}
   const stand=pct(K.map(k=>k.P[0][1]),.85),spd=K.map((k,f)=>f?[20,21,7,8,15].reduce((s,j)=>s+len(sub(sub(k.P[j],k.P[0]),sub(K[f-1].P[j],K[f-1].P[0]))),0)/5*FPS:0);
-  for(let e=0;e<8;e++){const a=Math.round(e*8*fb),b=Math.min(F-1,Math.round((e+1)*8*fb)),cues=[],put=(t,f,s)=>{let n=half(B(f)-e*8)+1;if(n<1)n=1;if(n>=9)n=8.5;cues.push({t,n,...(s?{s}:{})})};
+  for(let e=0;e<E;e++){const a=Math.round(e*8*fb),b=Math.min(F-1,Math.round((e+1)*8*fb)),cues=[],put=(t,f,s)=>{let n=half(B(f)-e*8)+1;if(n<1)n=1;if(n>=9)n=8.5;cues.push({t,n,...(s?{s}:{})})};
     let best=0,bf=a;for(let f=a;f<b;f++){const g=Math.min(b,f+Math.round(4*fb)),v=Math.abs(yw[g]-yw[f]);if(v>best){best=v;bf=f}}
     if(best>4.9)put('turn',bf+fb*.5);else if(best>2.6)put('half',bf+fb*.5);
     const peak=(fn,min,t,s)=>{let m=-1,mf=0;for(let f=a;f<b;f++){const v=fn(K[f]);if(v>m){m=v;mf=f}}if(m>min)put(t,mf,s)};
@@ -78,11 +88,13 @@ function make(d,bpm){
     peak(k=>k.P[7][1]-REST-(k.P[8][1]-REST)*3,.34,'kick','L');peak(k=>k.P[8][1]-REST-(k.P[7][1]-REST)*3,.34,'kick','R');
     const steps=[];for(const[A,s]of[[7,'L'],[8,'R']])for(const[x]of plant[A]){const n=half(B(x)-e*8);if(x>0&&n>=0&&n<8&&!steps.some(y=>y[0]===n&&y[1]===s))steps.push([n,s])}
     let en=0;for(let f=a;f<b;f++)en+=spd[f];eights.push({cues:cues.sort((x,y)=>x.n-y.n),steps:steps.sort((x,y)=>x[0]-y[0]),e:+(en/(b-a)).toFixed(2)})}
+  // the pose between every two eights: hands, head and feet around the hips (cm), height, place and direction, to find moves that flow into each other
+  const ends=Array.from({length:E+1},(_,e)=>{const f=Math.min(F-1,Math.round(e*8*fb)),k=K[f],p=k.P[0];return[...[20,21,15,7,8].flatMap(j=>[k.P[j][0]-p[0],k.P[j][1],k.P[j][2]-p[2]].map(x=>Math.round(x*100))),Math.round(p[1]*100),Math.round(p[0]*100),Math.round(p[2]*100),Math.round(yawOf(k.G[0])*180/Math.PI)]});
   const S=KEEP.length*3+3,o=new Int16Array(F*S);for(let f=0;f<F;f++){let i=f*S;for(const j of KEEP){let q=Q[f][j];if(q[3]<0)q=q.map(x=>-x);for(let c=0;c<3;c++)o[i++]=Math.round(q[c]*32767)}for(let c=0;c<3;c++)o[i++]=Math.round(R[f][c]*5000)}
-  return{bpm,frames:F,eights,data:Buffer.from(o.buffer).toString('base64')}}
+  return{bpm,frames:F,eights,ends,data:Buffer.from(o.buffer).toString('base64')}}
 const zipPath=process.env.MOTIONS_ZIP;let zip;if(zipPath)zip=fs.readFileSync(zipPath);else{const r=await fetch(URL_ZIP);if(!r.ok)throw Error('download '+r.status);zip=Buffer.from(await r.arrayBuffer())}
 const Z=readZip(zip);const OUT=new URL('../',import.meta.url).pathname,NM=new URL('./node_modules/',import.meta.url).pathname;for(const d of['r','fonts'])fs.mkdirSync(OUT+d,{recursive:true});const index=[];
-for(const[n,bpm]of LIST){const id=n.slice(1,3).toLowerCase()+n.slice(-2),o=make(parse(Z[`motions/${n}.pkl`]()),bpm);fs.writeFileSync(OUT+`r/${id}.json`,JSON.stringify(o));index.push({id,bpm,e:+(o.eights.reduce((s,x)=>s+x.e,0)/8).toFixed(2)});if(process.env.LOG)console.log(id,o.frames,JSON.stringify(o.eights.map(x=>x.cues.map(c=>c.t+(c.s||'')+c.n).join(' ')+' |'+x.steps.length+' '+x.e)))}
+for(const[n,bpm,E]of LIST){const id=(E?'b':'')+n.slice(1,3).toLowerCase()+n.slice(-2),{ends,...o}=make(parse(Z[`motions/${n}.pkl`]()),bpm,E);fs.writeFileSync(OUT+`r/${id}.json`,JSON.stringify(o));index.push({id,b:bpm,e:o.eights.map(x=>x.e),p:ends});if(process.env.LOG==='2')console.log(id,o.frames*2,JSON.stringify(bridged));bridged={};if(process.env.LOG==='1')console.log(id,o.frames,JSON.stringify(o.eights.map(x=>x.cues.map(c=>c.t+(c.s||'')+c.n).join(' ')+' |'+x.steps.length+' '+x.e)))}
 fs.copyFileSync(NM+'three/build/three.module.min.js',OUT+'three.module.min.js');
 for(const[p,f]of[['karantina','karantina-hebrew-700-normal'],['karantina','karantina-latin-700-normal'],['rubik','rubik-hebrew-400-normal'],['rubik','rubik-hebrew-600-normal'],['rubik','rubik-latin-400-normal'],['rubik','rubik-latin-600-normal']])fs.copyFileSync(NM+`@fontsource/${p}/files/${f}.woff2`,OUT+`fonts/${f}.woff2`);
-console.log('built',index.length,'dances',JSON.stringify(index));
+fs.writeFileSync(OUT+'moves.json','[\n'+index.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n');console.log('built',index.length,'dances');

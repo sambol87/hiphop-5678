@@ -16,13 +16,16 @@ function sample(d,beat,out){const f=Math.min(d.frames-1.001,Math.max(0,beat*d.fb
   KEEP.forEach((_,k)=>{readQ(d.a,A+k*3,out.q[k]);out.q[k].slerp(readQ(d.a,B+k*3,tq),t)});
   const o=S-3;out.r.set(d.a[A+o],d.a[A+o+1],d.a[A+o+2]).lerp(tv.set(d.a[B+o],d.a[B+o+1],d.a[B+o+2]),t).multiplyScalar(1/5000);return out}
 const P1=mkPose(),P2=mkPose();
-// parts: [{d:recording, s:start beat}] of eight counts each. The change between parts is hidden just before count 1.
-export function poseAt(parts,beat,loop=true){const n=parts.length,tot=n*8;let b=loop?((beat%tot)+tot)%tot:Math.min(tot-.01,Math.max(0,beat));const i=Math.floor(b/8),x=b-i*8,c=parts[i];
-  const cut=(a,z)=>a&&z&&!(a.d===z.d&&a.s+8===z.s);sample(c.d,c.s+x,P1);
+// parts: [{d:recording, s:start beat, n:counts (8), ox,oz:moved on the floor}]. The change between parts is hidden just before count 1.
+const cnt=p=>p.n||8,put=(p,beat,out)=>{sample(p.d,p.s+beat,out);out.r.x+=p.ox||0;out.r.z+=p.oz||0;return out},cut=(a,z)=>a&&z&&!(a.d===z.d&&a.s+cnt(a)===z.s);
+export const where=(parts,beat,loop=true)=>{let tot=0;for(const p of parts)tot+=cnt(p);let x=loop?((beat%tot)+tot)%tot:Math.min(tot-.01,Math.max(0,beat)),i=0;while(i<parts.length-1&&x>=cnt(parts[i]))x-=cnt(parts[i++]);return{i,x,tot}};
+export function poseAt(parts,beat,loop=true){const n=parts.length,{i,x}=where(parts,beat,loop),c=parts[i],e=cnt(c);put(c,x,P1);
   const nx=parts[(i+1)%n],pv=parts[(i-1+n)%n];let o=null,w=0;
-  if(x>7.1&&(loop||i<n-1)&&cut(c,nx)){o=sample(nx.d,nx.s+x-8,P2);w=sm(7.1,8.3,x)}
-  else if(x<.3&&(loop||i>0)&&cut(pv,c)){o=sample(pv.d,pv.s+8+x,P2);w=1-sm(-.9,.3,x)}
+  if(x>e-.9&&(loop||i<n-1)&&cut(c,nx)){o=put(nx,x-e,P2);w=sm(e-.9,e+.3,x)}
+  else if(x<.3&&(loop||i>0)&&cut(pv,c)){o=put(pv,cnt(pv)+x,P2);w=1-sm(-.9,.3,x)}
   if(o){P1.q.forEach((q,k)=>q.slerp(o.q[k],w));P1.r.lerp(o.r,w)}return P1}
+// every part starts on the floor where the one before it ended, so that the dancer does not slide between them
+export function link(parts){parts.forEach((p,i)=>{const a=parts[i-1];if(!a){p.ox=p.oz=0;return}if(!cut(a,p)){p.ox=a.ox;p.oz=a.oz;return}put(a,cnt(a),P1);p.ox=p.oz=0;put(p,0,P2);let x=P1.r.x-P2.r.x,z=P1.r.z-P2.r.z;const l=Math.hypot(x,z),k=l>.5?.5/l:1;p.ox=x*k;p.oz=z*k});return parts}
 
 // ---- soft body made of rings along a bone
 function loft(out,rings,color,{seg=14,cap=true}={}){const base=out.pos.length/3,c=new THREE.Color(color);
@@ -96,7 +99,9 @@ export class Dancer{
     this.anchor=new THREE.Object3D();this.anchor.position.set(0,cy+.155,-.11);B.add(this.anchor);this.parts.forEach(()=>{});
     const old=this.beads;old?.forEach(b=>{b.parent.remove(b)});this.beads=[];for(let i=0;i<9;i++){const r=.032-.0016*i,b=new THREE.Mesh(sp,i===8?M(L.trim):hair);b.scale.set(r,r*1.02,r);b.castShadow=true;this.root.add(b);this.beads.push(b)}this.chain=null}
   mirror(on){this.flip.scale.x=on?-1:1;this.chain=null}
-  apply(pose,dt){KEEP.forEach((j,k)=>this.bones[j].quaternion.copy(pose.q[k]));this.bones[0].position.copy(pose.r);this.root.updateMatrixWorld(true);this.swing(Math.min(.05,dt||.016))}
+  // the next moments are blended from the pose of this moment, when the dance changes in the middle
+  soften(){this.old={q:KEEP.map(j=>this.bones[j].quaternion.clone()),r:this.bones[0].position.clone(),w:1}}
+  apply(pose,dt){KEEP.forEach((j,k)=>this.bones[j].quaternion.copy(pose.q[k]));this.bones[0].position.copy(pose.r);const o=this.old;if(o){o.w-=(dt||.016)/.4;if(o.w<=0)this.old=null;else{const w=sm(0,1,o.w);KEEP.forEach((j,k)=>this.bones[j].quaternion.slerp(o.q[k],w));this.bones[0].position.lerp(o.r,w)}}this.root.updateMatrixWorld(true);this.swing(Math.min(.05,dt||.016))}
   swing(dt){const a=this.anchor.getWorldPosition(new THREE.Vector3()),hd=this.bones[15].localToWorld(new THREE.Vector3(0,.1,-.01)),L=.036,n=this.beads.length;
     if(!this.chain||this.chain[0].p.distanceTo(a)>.6)this.chain=this.beads.map((_,i)=>({p:a.clone().add(new THREE.Vector3(0,-L*i,-.02)),v:new THREE.Vector3()}));
     const st=Math.max(1,Math.round(dt/.008)),h=dt/st;for(let s=0;s<st;s++){this.chain.forEach((c,i)=>{if(!i){c.p.copy(a);return}c.v.y-=11*h;c.v.multiplyScalar(1-4.5*h);c.o=c.p.clone();c.p.addScaledVector(c.v,h)});
