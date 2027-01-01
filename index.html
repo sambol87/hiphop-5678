@@ -48,6 +48,9 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .song small{display:block;font-size:13px;opacity:.75}
 .song.on{background:var(--ink);color:#fff}
 .song .x{width:44px;text-align:center}
+#pick{background:var(--pink);border-radius:16px;min-height:76px;font:700 34px/1 Karantina,Rubik,Arial;padding:8px 14px}#pick small{display:block;font:600 15px/1.4 Rubik,Arial}
+#dPick[open]{display:flex;flex-direction:column;height:86vh}#dPick .tempo{display:flex;gap:6px;margin-bottom:10px}.tempo button{flex:1;border-radius:10px;background:#f2ecd9;font-weight:600;min-height:44px}.tempo button[aria-pressed=true]{background:var(--ink);color:#fff}
+#lib{flex:1;overflow:auto;display:grid;gap:6px;align-content:start;margin-bottom:10px}#lib button{display:flex;align-items:center;gap:10px;text-align:start;background:#f2ecd9;border-radius:12px;min-height:54px;padding:6px 12px}#lib bdi{flex:1;min-width:0;font-weight:600}#lib small{display:block;font-weight:400;font-size:13px;opacity:.8}#lib i{font-style:normal;font-size:13px;white-space:nowrap}#lib button:disabled{opacity:.5}
 .addrow{display:flex;flex-wrap:wrap;gap:8px}
 .addrow button{flex:1 1 150px;border:2px solid var(--ink);border-radius:14px;min-height:52px;font-weight:600;padding:0 12px}
 .credit{padding:0 18px 18px;margin:0;font-size:13px;background:var(--paper);max-width:none}
@@ -92,8 +95,8 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .show .ctl{justify-content:center}
 /* beat finder */
 .find #stage{min-height:110px}.find .num{font-size:84px}#fText{min-height:3em;line-height:1.4}
-#tap{width:100%;min-height:112px;border-radius:20px;background:var(--pink);font:700 46px/1 Karantina,Rubik,Arial}
-#tap small{display:block;font:600 16px/1.4 Rubik,Arial}#tap:active{background:var(--ink);color:#fff}
+.big{width:100%;min-height:112px;border-radius:20px;background:var(--pink);font:700 46px/1 Karantina,Rubik,Arial}
+.big small{display:block;font:600 16px/1.4 Rubik,Arial}.big:disabled{background:#f2ecd9}#swap{justify-self:center;text-decoration:underline;padding:0 14px;min-height:44px}.big:active:not(:disabled){background:var(--ink);color:#fff}
 .two{display:flex;gap:8px}.two button{flex:1}
 dialog{border:0;border-radius:20px;background:var(--paper);color:var(--ink);padding:20px;width:min(92vw,460px);max-height:90vh}
 dialog::backdrop{background:#161413b0}
@@ -108,8 +111,8 @@ dialog input{width:100%;min-height:52px;border:2px solid var(--ink);border-radiu
 </style></head><body>
 <main id="home">
  <div class="hero" id="hero"><h1>5,6<br>7,8</h1><div class="cap"><b id="hName"></b><span id="hStyle"></span></div><div class="looks" id="looks" role="group" aria-label="בגדים"></div></div>
- <section class="band"><h2>איזה ריקוד?</h2><div class="row" id="dances"></div><h2>איזה שיר?</h2><div class="songs"><div id="songs" style="display:grid;gap:8px"></div><div class="addrow"><button id="addYt">שיר מיוטיוב</button><button id="addExt">שיר ממכשיר אחר</button><button id="addFile">קובץ מהטלפון</button></div></div></section>
- <p class="credit">מפנים מקום בחדר ומתחממים לפני שמתחילים. התנועות הוקלטו מרקדנים מקצועיים: <a href="https://google.github.io/aistplusplus_dataset/">AIST++</a>, Google LLC, ברישיון <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, בעיבוד לדמות הזאת.</p>
+ <section class="band"><h2>איזה ריקוד?</h2><div class="row" id="dances"></div><h2>איזה שיר?</h2><div class="songs"><div id="songs" style="display:grid;gap:8px"></div><button id="pick">לבחור שיר מוכן<small id="pickN">הקצב כבר בפנים, פשוט רוקדים</small></button><div class="addrow"><button id="addYt">שיר מיוטיוב</button><button id="addExt">שיר ממכשיר אחר</button><button id="addFile">קובץ מהטלפון</button></div></div></section>
+ <p class="credit">מפנים מקום בחדר ומתחממים לפני שמתחילים. התנועות הוקלטו מרקדנים מקצועיים: <a href="https://google.github.io/aistplusplus_dataset/">AIST++</a>, Google LLC, ברישיון <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, בעיבוד לדמות הזאת. הקצב של השירים המוכנים סומן בידי אנשים: <a href="https://github.com/urinieto/harmonixset">The Harmonix Set</a>, ברישיון MIT.</p>
  <div class="cta"><button class="pri" id="goLearn">ללמוד</button><button class="sec" id="goShow">להופיע</button></div>
 </main>
 <section id="studio" hidden>
@@ -118,15 +121,16 @@ dialog input{width:100%;min-height:52px;border:2px solid var(--ink);border-radiu
  <div id="stage"><div class="num" id="num" aria-hidden="true"></div><div class="cues" id="cues"></div><div class="msg" id="msg" role="status"></div></div>
  <div class="panel" id="lesson"><div class="bar" id="bar"></div><div class="eights" id="eights" role="group" aria-label="שמיניות"></div><div class="steps" id="steps" role="group" aria-label="שלבים"></div>
   <div class="ctl"><button id="play" aria-label="נגן"></button><button id="view"></button><button id="next"></button></div></div>
- <div class="panel" id="finder" hidden><div id="fText"></div><button id="tap">להקיש כאן<small id="tapN"></small></button><div class="two"><button class="sec" id="tapReset">מהתחלה</button><button class="pri" id="tapSave">שומרים</button></div></div>
+ <div class="panel" id="finder" hidden><div id="fText"></div><button id="hear" class="big"></button><button id="tap" class="big">להקיש כאן<small id="tapN"></small></button><button id="swap"></button><div class="two"><button class="sec" id="tapReset">מהתחלה</button><button class="pri" id="tapSave">שומרים</button></div></div>
 </section>
 <dialog id="dYt"><h2>שיר מיוטיוב</h2><div id="ytNo" hidden><p>כאן, בתוך Claude, אי אפשר לנגן יוטיוב. זה יעבוד רק כשהאפליקציה תהיה באתר משלה. בינתיים אפשר לבחור קובץ מוזיקה או את הביט של האפליקציה.</p></div>
  <div id="ytYes"><ol><li>פותחים את השיר ביוטיוב</li><li>לוחצים על שיתוף ואז על העתקת קישור</li><li>מדביקים כאן</li></ol><input id="ytLink" inputmode="url" autocomplete="off" aria-label="קישור ליוטיוב" placeholder="https://youtu.be/..." dir="ltr"><p class="err" id="ytErr" role="alert"></p></div>
  <div class="two"><button class="sec" data-close>סגירה</button><button class="pri" id="ytOk">ממשיכים</button></div></dialog>
-<dialog id="dBlk"><h2 id="blkH"></h2><p id="blkP"></p><p><a id="blkFind" target="_blank" rel="noopener">לחפש סרטון אחר ביוטיוב</a></p><div class="two"><button class="sec" id="blkNew">להדביק קישור</button><button class="pri" id="blkExt">במכשיר אחר</button></div></dialog>
-<dialog id="dExt"><h2>שיר ממכשיר אחר</h2><p>מנגנים כל שיר בטלוויזיה, בטאבלט, במחשב או ברמקול, והדמות כאן מצטרפת לקצב.</p><input id="extName" autocomplete="off" aria-label="שם השיר" placeholder="שם השיר"><div class="two"><button class="sec" data-close>סגירה</button><button class="pri" id="extOk">ממשיכים</button></div></dialog>
-<dialog id="dTune"><h2>מכוונים את הקצב</h2><p id="tuneNow"></p><div class="adj"><button data-t="late">הדמות מקדימה<br>להאט טיפה</button><button data-t="early">הדמות מאחרת<br>להקדים טיפה</button><button data-t="one-">להזיז את ה־1<br>פעימה אחורה</button><button data-t="one+">להזיז את ה־1<br>פעימה קדימה</button><button data-t="half">לרקוד פי 2 לאט</button><button data-t="dbl">לרקוד פי 2 מהר</button></div><div class="two"><button class="sec" id="retap">להקיש מחדש</button><button class="pri" data-close>סיימתי</button></div></dialog>
+<dialog id="dPick"><h2>איזה שיר?</h2><input id="libQ" type="search" autocomplete="off" aria-label="חיפוש שיר או זמר" placeholder="Firework, Selena..." dir="auto"><div class="tempo" id="tempo" role="group" aria-label="מהירות"></div><div id="lib"></div><div class="two"><button class="sec" data-close>סגירה</button></div></dialog>
+<dialog id="dBlk"><h2 id="blkH"></h2><p id="blkP"></p><p><a id="blkFind" target="_blank" rel="noopener">לחפש סרטון אחר ביוטיוב</a></p><div class="two"><button class="sec" id="blkNew">שיר מוכן אחר</button><button class="pri" id="blkExt">במכשיר אחר</button></div></dialog>
+<dialog id="dExt"><h2>שיר ממכשיר אחר</h2><p>מנגנים כל שיר בטלוויזיה, בטאבלט, במחשב או ברמקול, והטלפון מקשיב ומצטרף לקצב.</p><input id="extName" autocomplete="off" aria-label="שם השיר" placeholder="שם השיר"><div class="two"><button class="sec" data-close>סגירה</button><button class="pri" id="extOk">ממשיכים</button></div></dialog>
+<dialog id="dTune"><h2>מכוונים את הקצב</h2><p id="tuneNow"></p><div class="adj"><button data-t="late">הדמות מקדימה<br>להאט טיפה</button><button data-t="early">הדמות מאחרת<br>להקדים טיפה</button><button data-t="one-">להזיז את ה־1<br>פעימה אחורה</button><button data-t="one+">להזיז את ה־1<br>פעימה קדימה</button><button data-t="half">לרקוד פי 2 לאט</button><button data-t="dbl">לרקוד פי 2 מהר</button></div><div class="two"><button class="sec" id="retap">למצוא את הקצב מחדש</button><button class="pri" data-close>סיימתי</button></div></dialog>
 <dialog id="dDone"><h2 id="doneH"></h2><p id="doneP"></p><div class="two"><button class="sec" id="doneA">חזרה</button><button class="pri" id="doneB"></button></div></dialog>
 <input type="file" id="file" accept="audio/*,video/mp4" hidden>
-<script type="module" src="./app.js?v=2"></script>
+<script type="module" src="./app.js?v=3"></script>
 </body></html>
