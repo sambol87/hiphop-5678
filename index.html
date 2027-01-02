@@ -58,7 +58,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .addrow button{flex:1 1 150px;border:2px solid var(--ink);border-radius:14px;min-height:52px;font-weight:600;padding:0 12px}
 .credit{padding:0 18px 18px;margin:0;font-size:13px;background:var(--paper);max-width:none}
 .cta{position:fixed;inset-inline:0;bottom:0;padding:10px 14px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;background:var(--paper);z-index:3;justify-content:center}
-.cta button{flex:1;max-width:420px}
+.cta{flex-wrap:wrap}.cta button{flex:1;max-width:420px}#hMsg{flex:1 0 100%;margin:0;text-align:center;font-weight:600}#hMsg:empty{display:none}.cta button:disabled{opacity:.6}#care summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}#care .sec{width:100%}#log{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 monospace}
 .pri{background:var(--ink);color:#fff;border-radius:16px;min-height:58px;font-weight:600;font-size:18px;padding:0 16px}
 .sec{background:var(--sun);border-radius:16px;min-height:58px;font-weight:600;font-size:18px;padding:0 16px}
 /* studio */
@@ -86,7 +86,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .bar p i.R{background:var(--cyan)}
 .eights,.steps{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
 .units{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.units::-webkit-scrollbar{display:none}.units button{flex:none;border-radius:10px;background:#f2ecd9;font-weight:600;font-size:15px;padding:0 14px}.units button.star{background:var(--sun)}.units button[aria-pressed=true]{background:var(--ink);color:#fff}
-.now{position:absolute;top:10px;inset-inline-end:14px;text-align:end;font:700 44px/.95 Karantina,Rubik,Arial;pointer-events:none}.now small{display:block;font:600 15px/1.5 Rubik,Arial;opacity:.85}#studio:not(.show) .now,#studio:not(.show) #strip2{display:none}.bar .off{opacity:.25}#mark{background:var(--pink);color:var(--ink);padding:0 18px;font-size:17px}
+.now{position:absolute;top:10px;inset-inline-end:14px;text-align:end;font:700 44px/.95 Karantina,Rubik,Arial;pointer-events:none}.now small{display:block;font:600 15px/1.5 Rubik,Arial;opacity:.85}#studio:not(.show):not(.whole) .now,#studio:not(.show):not(.whole) #strip2{display:none}.whole .now{top:auto;bottom:6px;font-size:32px}.whole #strip2{cursor:pointer}#where{margin:0;font-size:14px;line-height:1.35}.units button.all{border:2px solid var(--pink)}.steps small{display:block;font-size:11px;font-weight:400;line-height:1.1;opacity:.8}.bar .off{opacity:.25}#mark{flex:1 1 auto;background:var(--pink);color:var(--ink);padding:0 18px;font-size:17px}
 .eights button{border-radius:10px;background:#f2ecd9;font-weight:600;line-height:1.05;font-size:15px}
 .eights button.star{background:var(--sun)}
 .eights button[aria-pressed=true],.steps button[aria-pressed=true]{background:var(--ink);color:#fff}
@@ -96,7 +96,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .ctl button{border-radius:14px;min-height:54px;font-weight:600}
 #play{width:64px;background:var(--pink);display:grid;place-items:center}#play svg{width:26px;height:26px}
 #view{padding:0 14px;background:#f2ecd9}#next{flex:1;background:var(--ink);color:#fff}
-.show .panel{background:none;color:#fff}.show .units,.playsong .units,.show .eights,.show .steps,.show .bar,.show .cues,.show #next,.playsong .eights,.playsong .steps{display:none}
+.show .panel{background:none;color:#fff}.show .units,.playsong .units,.show #from,.show #where,.show .eights,.show .steps,.show .bar,.show .cues,.show #next,.playsong .eights,.playsong .steps{display:none}
 .show .ctl{justify-content:center}
 /* beat finder */
 .find #stage{min-height:110px}.find .num{font-size:84px}#fText{min-height:3em;line-height:1.4}
@@ -120,13 +120,15 @@ dialog input{width:100%;min-height:52px;border:2px solid var(--ink);border-radiu
   <h2>הריקוד של השיר</h2><div class="dance"><div id="map"><div class="strip" id="strip"></div><div class="names" id="names"></div><p id="mapT"></p></div><button id="other"></button></div>
   <h2>אימון קצר</h2><p class="hint">ריקודים קצרים של 8 שמיניות, שחוזרים על עצמם.</p><div class="row" id="dances"></div></section>
  <p class="credit">מפנים מקום בחדר ומתחממים לפני שמתחילים. התנועות הוקלטו מרקדנים מקצועיים: <a href="https://google.github.io/aistplusplus_dataset/">AIST++</a>, Google LLC, ברישיון <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, בעיבוד לדמות הזאת. הקצב של השירים המוכנים סומן בידי אנשים: <a href="https://github.com/urinieto/harmonixset">The Harmonix Set</a>, ברישיון MIT.</p>
- <div class="cta"><button class="pri" id="goLearn">ללמוד</button><button class="sec" id="goShow">להופיע</button></div>
+ <details class="credit" id="care"><summary><span>משהו נתקע? (גרסה <span id="ver"></span>)</span></summary><p>הכוכבים והשירים נשמרים גם אחרי טעינה מחדש. אם זה קורה שוב, צילום מסך של הרשימה הזאת יעזור למצוא למה.</p><button class="sec" id="again">לטעון את האפליקציה מחדש</button><pre id="log" dir="ltr"></pre></details>
+ <div class="cta"><p id="hMsg" role="status"></p><button class="pri" id="goLearn">ללמוד</button><button class="sec" id="goShow">להופיע</button></div>
 </main>
 <section id="studio" hidden>
  <div class="top"><button id="back">חזרה</button><div class="ttl" id="ttl"></div><button id="tune">קצב</button></div>
  <div id="video" hidden></div>
  <div id="stage"><div class="num" id="num" aria-hidden="true"></div><div class="cues" id="cues"></div><div class="now" id="now"></div><div class="msg" id="msg" role="status"></div></div>
- <div class="panel" id="lesson"><div class="bar" id="bar"></div><div class="units" id="units" role="group" aria-label="חלקים בשיר"></div><div class="strip" id="strip2"></div><div class="eights" id="eights" role="group" aria-label="שמיניות"></div><div class="steps" id="steps" role="group" aria-label="שלבים"></div>
+ <div class="panel" id="lesson"><div class="bar" id="bar"></div><div class="units" id="units" role="group" aria-label="חלקים בשיר"></div><div class="units" id="from" role="group" aria-label="מאיפה להתחיל" hidden></div><div class="strip" id="strip2"></div><div class="eights" id="eights" role="group" aria-label="שמיניות"></div><div class="steps" id="steps" role="group" aria-label="שלבים"></div>
+  <p id="where" hidden>המקום של החלקים בשיר הזה הוא בינתיים ניחוש. כדי לתקן: "כל השיר", ונוגעים ב"הפזמון מתחיל!" ברגע שהוא מתחיל.</p>
   <div class="ctl"><button id="play" aria-label="נגן"></button><button id="view"></button><button id="next"></button><button id="mark" hidden>הפזמון מתחיל!</button></div></div>
  <div class="panel" id="finder" hidden><div id="fText"></div><button id="hear" class="big"></button><button id="tap" class="big">להקיש כאן<small id="tapN"></small></button><button id="swap"></button><div class="two"><button class="sec" id="tapReset">מהתחלה</button><button class="pri" id="tapSave">שומרים</button></div></div>
 </section>
@@ -139,5 +141,5 @@ dialog input{width:100%;min-height:52px;border:2px solid var(--ink);border-radiu
 <dialog id="dTune"><h2>מכוונים את הקצב</h2><p id="tuneNow"></p><div class="adj"><button data-t="late">הדמות מקדימה<br>להאט טיפה</button><button data-t="early">הדמות מאחרת<br>להקדים טיפה</button><button data-t="one-">להזיז את ה־1<br>פעימה אחורה</button><button data-t="one+">להזיז את ה־1<br>פעימה קדימה</button><button data-t="half">לרקוד פי 2 לאט</button><button data-t="dbl">לרקוד פי 2 מהר</button><button id="forget">למחוק את הסימון של הפזמון</button></div><div class="two"><button class="sec" id="retap">למצוא את הקצב מחדש</button><button class="pri" data-close>סיימתי</button></div></dialog>
 <dialog id="dDone"><h2 id="doneH"></h2><p id="doneP"></p><div class="two"><button class="sec" id="doneA">חזרה</button><button class="pri" id="doneB"></button></div></dialog>
 <input type="file" id="file" accept="audio/*,video/mp4" hidden>
-<script type="module" src="./app.js?v=5"></script>
+<script type="module" src="./app.js?v=6"></script>
 </body></html>

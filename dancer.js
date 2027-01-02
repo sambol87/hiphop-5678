@@ -9,7 +9,9 @@ const sm=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
 
 // ---- recordings
 const cache={};
-export function loadDance(id){return cache[id]??=fetch(`./r/${id}.json`).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(d=>{const b=atob(d.data),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);d.a=new Int16Array(u.buffer);d.data=null;d.fb=FPS*60/d.bpm;return d}).catch(e=>{delete cache[id];throw e})}
+// a file that does not arrive in time is asked for once more, so that nothing waits forever
+export async function getJSON(url,sec=10){for(let k=0;;k++){const c=new AbortController(),t=setTimeout(()=>c.abort(),sec*1000);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error(r.status+' '+url);return await r.json()}catch(e){if(k)throw e}finally{clearTimeout(t)}}}
+export function loadDance(id){return cache[id]??=getJSON(`./r/${id}.json`).then(d=>{const b=atob(d.data),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);d.a=new Int16Array(u.buffer);d.data=null;d.fb=FPS*60/d.bpm;return d}).catch(e=>{delete cache[id];throw e})}
 const mkPose=()=>({q:KEEP.map(()=>new THREE.Quaternion()),r:new THREE.Vector3()}),tq=new THREE.Quaternion(),tv=new THREE.Vector3();
 function readQ(a,i,q){const x=a[i]/32767,y=a[i+1]/32767,z=a[i+2]/32767;return q.set(x,y,z,Math.sqrt(Math.max(0,1-x*x-y*y-z*z)))}
 function sample(d,beat,out){const f=Math.min(d.frames-1.001,Math.max(0,beat*d.fb)),i=Math.floor(f),t=f-i,A=i*S,B=A+S;
